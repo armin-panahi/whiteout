@@ -903,8 +903,10 @@ export class Game {
         head = !!hs
       }
       ray.at(best, at)
-      if (victim) this.hit(victim, spec.dmg * (head ? 3.25 : 1), head, at, true)
-      else if (best < 50) this.debris(at, false, 4)
+      if (victim) {
+        victim.react(head, ray.direction)
+        this.hit(victim, spec.dmg * (head ? 3.25 : 1), head, at, true)
+      } else if (best < 50) this.debris(at, false, 4)
     }
     this.recoil.fire(spec.recoil, this.ads, this.opts.shake, random() * 2 - 1)
     this.kick = 1

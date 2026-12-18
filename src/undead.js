@@ -36,11 +36,12 @@ function noiseTexture() {
 
 // Use rest coordinates so the finish follows the garment through deformation.
 // The stains and patches vary per instance without duplicating texture memory.
-function weather(material, seed, shade) {
+function weather(material, seed, shade, impact) {
   material.onBeforeCompile = shader => {
     shader.uniforms.grit = { value: grit }
     shader.uniforms.offset = { value: seed }
     shader.uniforms.cloth = { value: new THREE.Color(shade) }
+    shader.uniforms.impact = { value: impact }
     shader.vertexShader =
       'varying vec3 vBind;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vBind = position;')
@@ -50,6 +51,7 @@ function weather(material, seed, shade) {
             uniform sampler2D grit;
             uniform float offset;
             uniform vec3 cloth;
+            uniform vec3 impact;
         ` +
       shader.fragmentShader
         .replace(
@@ -86,6 +88,9 @@ function weather(material, seed, shade) {
           `
             #include <emissivemap_fragment>
             totalEmissiveRadiance += diffuseColor.rgb * .062;
+            // A brief warm highlight on the struck area, in bind coordinates.
+            float contact = 1.-smoothstep(.0,impact.z,abs(vBind.y-impact.y));
+            totalEmissiveRadiance += vec3(.34,.089,.034)*contact*impact.x;
         `
         )
   }
@@ -163,7 +168,7 @@ function makeLeg(thigh, shin, foot, side) {
     length = A + B
   const upper = atan2(a.z, -a.y),
     lower = atan2(b.z, -b.y)
-  return function pose(phase, hipHeight, speed, stride, roll, fall) {
+  return function pose(phase, hipHeight, speed, stride, roll, fall, pitch, forwardFall) {
     const t = (((phase / tau + (side === 1 ? 0.5 : 0)) % 1) + 1) % 1
     const support = 0.57 - speed * 0.18
     const lift = saturate((t - support) / (1 - support))
@@ -171,17 +176,18 @@ function makeLeg(thigh, shin, foot, side) {
     const swing = sin(lift * PI)
     const up = swing * (0.074 + 0.128 * speed) * (side > 0 ? 0.9 : 1)
     const drop = hipHeight + roll * side * 0.108 - 0.078 - up * (1 - fall)
-    const dz = mix(forward * stride - 0.017, length - 0.014 + 0.008 * side, fall * fall)
+    const extension = (length - 0.014 + 0.008 * side) * (forwardFall ? -1 : 1)
+    const dz = mix(forward * stride - 0.017, extension, fall * fall)
     const D = min(length - 0.002, hypot(drop, dz))
     const base = atan2(dz, drop)
     const bend = acos(Math.min(1, (A * A + D * D - B * B) / (2 * A * D)))
     const knee = PI - acos(Math.min(1, Math.max(-1, (A * A + B * B - D * D) / (2 * A * B))))
     const flex = upper - base - bend
     const hinge = knee + lower - upper
-    thigh.rotation.x = flex + PI * 0.5 * fall
+    thigh.rotation.x = flex - pitch
     thigh.rotation.z = side * (fall * 0.22 - 0.05) - roll
     shin.rotation.x = hinge
-    foot.rotation.x = mix(-flex - hinge + 0.5 * swing, -lower + 0.1, fall)
+    foot.rotation.x = mix(-flex - hinge + 0.5 * swing, -lower + (forwardFall ? -0.46 : 0.1), fall)
   }
 }
 
@@ -215,7 +221,13 @@ export function createUndead(kind = 'walker', index = 0) {
   const seed = (index * 1.713) % tau,
     mirror = index % 2 ? 1 : -1
   const aggression = 0.9 + 0.1 * sin(seed)
-  weather(mat, seed, boss ? 0x272e34 : brute ? 0x9c7566 : runner ? 0xc99c89 : tints[index % tints.length])
+  const impact = new THREE.Vector3(0, 0, 1)
+  weather(
+    mat,
+    seed,
+    boss ? 0x272e34 : brute ? 0x9c7566 : runner ? 0xc99c89 : tints[index % tints.length],
+    impact
+  )
   if (brute) {
     spine.scale.set(1.24, 1, 1.16)
     neck.scale.set(0.9, 1, 0.97)
@@ -230,16 +242,56 @@ export function createUndead(kind = 'walker', index = 0) {
     step: makeLeg(get('Thigh' + suffix), get('Shin' + suffix), get('Foot' + suffix), i ? -1 : 1),
   }))
   let time = seed,
-    recovery = 0
+    recovery = 0,
+    shot = null
+
+  // The firing ray is reused for every pellet. Capture its direction in the
+  // actor's frame immediately. Locomotion and the navigation root stay intact.
+  function react(headshot, direction) {
+    const yaw = root.rotation.y
+    const x = direction.x * cos(yaw) - direction.z * sin(yaw)
+    const z = direction.x * sin(yaw) + direction.z * cos(yaw)
+    const length = hypot(x, z)
+    shot = {
+      headshot,
+      x: length > 0.05 ? x / length : 0,
+      z: length > 0.05 ? z / length : -1,
+      y: direction.y,
+      age: 0,
+      lethal: false,
+    }
+    impact.y = headshot ? 1.64 : 1.18
+    impact.z = headshot ? 0.22 : 0.45
+  }
 
   function update(dt, phase, attack = 0, hit = 0, dead = 0, charge = 0) {
+    // Both new and recycled actors are posed once with a zero timestep.
+    if (dt === 0 && !hit && !dead && !charge && !attack) {
+      time = seed
+      recovery = 0
+      shot = null
+    }
     time += dt
-    const fall = smooth(0.04, 0.9, dead),
+    if (shot) {
+      // Only a shot immediately followed by collapse determines how we fall.
+      if (shot.age === 0) shot.lethal = dead > 0
+      shot.age += dt
+      if (!shot.lethal && (dead || shot.age > 0.32)) shot = null
+    }
+    const lethal = shot?.lethal
+    const forwardFall = lethal && shot.z > 0
+    const fall = lethal ? smooth(shot.headshot ? 0.025 : 0.085, 0.74, dead) : smooth(0.04, 0.9, dead),
       limp = 1 - fall
+    const pitch = (forwardFall ? 1 : -1) * PI * 0.5 * fall
+    const rebound = lethal ? sin(PI * smooth(0.74, 0.97, dead)) : 0
+    const flash = shot ? 1 - smooth(0.018, 0.118, shot.age) : 0
+    impact.x = flash
     if (boss) {
       recovery = charge >= 1 ? 1 : charge > 0 || dead > 0 || dt === 0 ? 0 : max(0, recovery - dt * 2.7)
-      suit(time, charge, hit, dead)
+      suit(time, charge, shot ? flash : hit, dead)
     }
+    // Preserve the generic reaction for melee, grenades and perk damage.
+    if (shot) hit = 0
     const smash = max(smooth(0.78, 1, charge), smooth(0, 1, recovery)) * limp
     const raise = smooth(0, 0.61, charge) * (1 - smash) * limp
     const brace = max(raise, smash)
@@ -257,10 +309,20 @@ export function createUndead(kind = 'walker', index = 0) {
       hipY - (runner ? 0.052 : 0.03) - (0.021 + hurry * 0.032) * bounce - 0.065 * attackPower - 0.021 * hit
     hip.position.set(
       (0.039 * sway + 0.009 * weave) * limp + mirror * 0.06 * fall,
-      mix(pelvis, 0.132, fall) - 0.04 * buckle - 0.37 * smash + 0.02 * raise,
+      mix(pelvis, forwardFall ? 0.165 : 0.132, fall) - 0.04 * buckle - 0.37 * smash + 0.02 * raise,
       hipZ + attackPower * 0.084 - 0.32 * fall
     )
-    hip.rotation.set(-PI * 0.5 * fall, 0.094 * sway * limp, roll)
+    hip.rotation.set(pitch, 0.094 * sway * limp, roll, 'XYZ')
+    if (lethal) {
+      // Turn at the hips only. Front and back falls keep this under a quarter
+      // turn even when shot from behind, with the feet opposite the head.
+      const direction = forwardFall ? 1 : -1
+      const turn = atan2(shot.x * direction, shot.z * direction)
+      hip.rotation.set(pitch, hip.rotation.y + turn * fall, roll, 'YXZ')
+      hip.position.x += shot.x * 0.32 * fall
+      hip.position.z += (1 + shot.z) * 0.32 * fall
+      hip.position.y += rebound * 0.032
+    }
     spine.rotation.set(
       mix(
         (worker ? 0.074 : girl ? 0.146 : 0.216) +
@@ -287,8 +349,32 @@ export function createUndead(kind = 'walker', index = 0) {
     jaw.rotation.x = (0.124 + 0.068 * weave + 0.19 * attackPower + 0.055 * twitch) * limp
     eyes.value = (1 + 0.09 * twitch + 0.22 * attackPower + charge * 0.6) * (1 - smooth(0.02, 0.53, dead))
     mat.emissive.setRGB(0.22 * hit, 0.017 * hit, 0.003 * hit)
+    let recoil = 0
+    if (shot) {
+      // Analytic damped pulse. The neck leads a head hit and trails a body hit.
+      const t = shot.age
+      const weight = (boss ? 0.38 : brute ? 0.72 : 1) * limp * (1 - brace) * (1 - attackPower * 0.6)
+      const kick = 1.83 * weight * sin(31 * t) * Math.exp(-14 * t)
+      const lag = max(0, t - 0.027)
+      const follow = 1.9 * weight * sin(24 * lag) * Math.exp(-12 * lag)
+      recoil = shot.headshot ? follow * 0.55 : kick
+      const snap = shot.headshot ? kick * 0.51 : follow * 0.16 - kick * 0.1
+      hip.position.y += (shot.y * 0.04 - 0.03) * recoil
+      spine.rotation.x += shot.z * 0.25 * recoil
+      spine.rotation.z -= shot.x * 0.27 * recoil
+      spine.rotation.y += (mirror * 0.08 + shot.x * 0.16) * recoil
+      neck.rotation.x += (shot.z - shot.y * 0.36) * snap
+      neck.rotation.z -= (shot.x + mirror * 0.12) * snap
+      neck.rotation.y += (shot.x + mirror * 0.28) * snap * 0.55
+      if (shot.headshot) eyes.value *= 1 + flash * 0.58
+      if (lethal) {
+        neck.rotation.y += mirror * (forwardFall ? 0.84 : 0.35) * fall
+        neck.rotation.x += (forwardFall ? -1 : 1) * rebound * 0.14
+        spine.rotation.z += mirror * 0.13 * buckle
+      }
+    }
     for (const { side, arm, fore, hand, step } of arms) {
-      step(phase, hip.position.y, hurry, stride, roll, fall)
+      step(phase, hip.position.y, hurry, stride, roll, fall, pitch, forwardFall)
       const reach = side === mirror
       const wave = sin(phase + side * 0.37) * side
       const lift = reach ? 1 : 0.41
@@ -325,6 +411,17 @@ export function createUndead(kind = 'walker', index = 0) {
         -side * 0.11,
         side * (0.1 + 0.08 * sin(time * 4.32) * limp)
       )
+      if (shot) {
+        arm.rotation.x -= shot.z * recoil * 0.17
+        arm.rotation.z += (side * 0.12 - shot.x * 0.19) * recoil
+        fore.rotation.x -= 0.17 * recoil
+        if (lethal) {
+          const spread = side === mirror ? 0.45 : 0.18
+          arm.rotation.z += side * (spread * fall + 0.13 * buckle)
+          arm.rotation.x += (forwardFall ? 0.17 : -0.07) * fall
+          hand.rotation.x += rebound * 0.32
+        }
+      }
       if (boss) {
         arm.rotation.x = mix(arm.rotation.x, -2.36, raise)
         arm.rotation.x = mix(arm.rotation.x, -1.16, smash)
@@ -336,5 +433,5 @@ export function createUndead(kind = 'walker', index = 0) {
     }
   }
   update(0, 0)
-  return { root, head, update }
+  return { root, head, update, react }
 }
