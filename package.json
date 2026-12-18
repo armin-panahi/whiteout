@@ -1,6 +1,6 @@
 {
   "name": "whiteout",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "WHITEOUT - offline first-person zombie survival",
   "scripts": {
     "build": "node build.mjs",
