@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import './navigation.test.mjs'
-import './progression.test.mjs'
+import harborSave from './progression.test.mjs'
 
 const browser = await chromium.launch({
   channel: process.env.BROWSER_CHANNEL || 'chrome',
@@ -50,6 +50,42 @@ try {
   await page.keyboard.press('p')
   await page.click('#pause .quit')
   await page.waitForSelector('#front:visible')
+  // A checkpoint from the harbor must not replace the alpine run.
+  await page.evaluate(saved => {
+    localStorage.setItem('whiteout-run-v1-harbor', JSON.stringify(saved))
+    localStorage.setItem('whiteout-run-v1-alpine', '{broken')
+  }, harborSave)
+  await page.reload()
+  await page.waitForSelector('#front:visible')
+  assert.equal(await page.textContent('#start span'), 'شروع بازی')
+  await page.click('#mapSelect')
+  await page.click('[data-arena=harbor]')
+  assert.match(await page.textContent('#start span'), /۱۰/)
+  await page.click('#start')
+  await page.waitForSelector('#hud:visible')
+  await expectText('wave', '10')
+  await expectText('ammo', '21')
+  await expectText('grenades', '3')
+  await page.waitForSelector('#enemyBar:visible')
+  await page.waitForSelector('#objective:visible')
+  await page.keyboard.press('p')
+  await page.waitForSelector('#pause:visible')
+  assert.equal(await page.locator('#traits svg').count(), 2)
+  const restored = await page.evaluate(() => JSON.parse(localStorage.getItem('whiteout-run-v1-harbor')))
+  assert.deepEqual(restored, harborSave)
+  await page.click('#pause .quit')
+  await page.click('#mapSelect')
+  await page.click('#fresh')
+  await page.click('#confirm .return')
+  assert.equal(await page.isVisible('#maps'), true)
+  await page.click('#fresh')
+  await page.click('#newRun')
+  await page.waitForSelector('#hud:visible')
+  await expectText('wave', '01')
+  await expectText('kills', '0')
+  assert.equal(await page.evaluate(() => localStorage.getItem('whiteout-run-v1-harbor')), null)
+  assert.equal(await page.evaluate(() => localStorage.getItem('whiteout-run-v1-alpine')), '{broken')
+  console.log('Harbor selection, checkpoint recovery, abilities, Warden, beacon and reset passed.')
   assert.deepEqual(failures, [])
   console.log(
     'Navigation, offline play, ammo, grenade, swap, pause, defeat, restart and return to menu passed.'
