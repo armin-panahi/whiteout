@@ -4,6 +4,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import drifter from '../assets/drifter.glb'
 import foreman from '../assets/foreman.glb'
 import specter from '../assets/specter.glb'
+import { mountWarden } from './warden.js'
 
 const { sin, cos, atan2, acos, hypot, PI, max, min } = Math
 const tau = PI * 2
@@ -188,7 +189,8 @@ const tints = [0xbfc4c1, 0x899aa1, 0xa18a73, 0x9a967d, 0x788d8d]
 // The caller controls translation and yaw. Model space is metres, +Z forward.
 // Phase runs in radians, attack and death advance from 0 to 1, hit decays to 0.
 export function createUndead(kind = 'walker', index = 0) {
-  const brute = kind === 'brute',
+  const boss = kind === 'boss',
+    brute = kind === 'brute' || boss,
     runner = kind === 'runner'
   const model = brute ? 1 : runner ? 0 : [0, 1, 0, 2, 1, 0, 2][index % 7]
   const worker = model === 1,
@@ -205,10 +207,15 @@ export function createUndead(kind = 'walker', index = 0) {
     jaw = get('Jaw'),
     eyes = shine(get('Sockets'))
   const mat = (body.material = body.material.clone())
+  const suit = boss ? mountWarden(body, grit) : null
+  if (boss) {
+    get('Sockets').position.z += 0.111
+    get('Sockets').position.y += 0.003
+  }
   const seed = (index * 1.713) % tau,
     mirror = index % 2 ? 1 : -1
   const aggression = 0.9 + 0.1 * sin(seed)
-  weather(mat, seed, brute ? 0x9c7566 : runner ? 0xc99c89 : tints[index % tints.length])
+  weather(mat, seed, boss ? 0x272e34 : brute ? 0x9c7566 : runner ? 0xc99c89 : tints[index % tints.length])
   if (brute) {
     spine.scale.set(1.24, 1, 1.16)
     neck.scale.set(0.9, 1, 0.97)
@@ -222,12 +229,20 @@ export function createUndead(kind = 'walker', index = 0) {
     hand: get('Hand' + suffix),
     step: makeLeg(get('Thigh' + suffix), get('Shin' + suffix), get('Foot' + suffix), i ? -1 : 1),
   }))
-  let time = seed
+  let time = seed,
+    recovery = 0
 
-  function update(dt, phase, attack = 0, hit = 0, dead = 0) {
+  function update(dt, phase, attack = 0, hit = 0, dead = 0, charge = 0) {
     time += dt
     const fall = smooth(0.04, 0.9, dead),
       limp = 1 - fall
+    if (boss) {
+      recovery = charge >= 1 ? 1 : charge > 0 || dead > 0 || dt === 0 ? 0 : max(0, recovery - dt * 2.7)
+      suit(time, charge, hit, dead)
+    }
+    const smash = max(smooth(0.78, 1, charge), smooth(0, 1, recovery)) * limp
+    const raise = smooth(0, 0.61, charge) * (1 - smash) * limp
+    const brace = max(raise, smash)
     const buckle = sin(fall * PI)
     const attackPower = smooth(0.18, 0.56, attack) * (1 - smooth(0.6, 1, attack)) * limp
     const wind = smooth(0, 0.21, attack) * (1 - smooth(0.2, 0.48, attack)) * limp
@@ -242,7 +257,7 @@ export function createUndead(kind = 'walker', index = 0) {
       hipY - (runner ? 0.052 : 0.03) - (0.021 + hurry * 0.032) * bounce - 0.065 * attackPower - 0.021 * hit
     hip.position.set(
       (0.039 * sway + 0.009 * weave) * limp + mirror * 0.06 * fall,
-      mix(pelvis, 0.132, fall) - 0.04 * buckle,
+      mix(pelvis, 0.132, fall) - 0.04 * buckle - 0.37 * smash + 0.02 * raise,
       hipZ + attackPower * 0.084 - 0.32 * fall
     )
     hip.rotation.set(-PI * 0.5 * fall, 0.094 * sway * limp, roll)
@@ -261,6 +276,7 @@ export function createUndead(kind = 'walker', index = 0) {
       (-0.19 * sway + mirror * (wind * 0.27 - attackPower * 0.33)) * limp,
       (lean - 0.098 * sway + 0.038 * sin(time * 3.1) + mirror * 0.2 * hit) * limp + 0.08 * fall * mirror
     )
+    spine.rotation.x += smash * 1.04 - raise * 0.23
     // A brief, irregular head twitch breaks the repetitive walk.
     const twitch = Math.pow(max(0, sin(time * 2.11)), 14) * sin(time * 32)
     neck.rotation.set(
@@ -269,7 +285,7 @@ export function createUndead(kind = 'walker', index = 0) {
       0.1 * mirror + (0.145 * sin(time * 1.8) + 0.065 * sway + 0.14 * twitch) * limp
     )
     jaw.rotation.x = (0.124 + 0.068 * weave + 0.19 * attackPower + 0.055 * twitch) * limp
-    eyes.value = (1 + 0.09 * twitch + 0.22 * attackPower) * (1 - smooth(0.02, 0.53, dead))
+    eyes.value = (1 + 0.09 * twitch + 0.22 * attackPower + charge * 0.6) * (1 - smooth(0.02, 0.53, dead))
     mat.emissive.setRGB(0.22 * hit, 0.017 * hit, 0.003 * hit)
     for (const { side, arm, fore, hand, step } of arms) {
       step(phase, hip.position.y, hurry, stride, roll, fall)
@@ -309,6 +325,14 @@ export function createUndead(kind = 'walker', index = 0) {
         -side * 0.11,
         side * (0.1 + 0.08 * sin(time * 4.32) * limp)
       )
+      if (boss) {
+        arm.rotation.x = mix(arm.rotation.x, -2.36, raise)
+        arm.rotation.x = mix(arm.rotation.x, -1.16, smash)
+        arm.rotation.y = mix(arm.rotation.y, -side * 0.08, brace)
+        arm.rotation.z = mix(arm.rotation.z, -side * 0.15, brace)
+        fore.rotation.x = mix(fore.rotation.x, -0.34, raise)
+        fore.rotation.x = mix(fore.rotation.x, 0.82, smash)
+      }
     }
   }
   update(0, 0)
