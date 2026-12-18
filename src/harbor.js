@@ -328,6 +328,69 @@ export async function buildHarbor(scene) {
     halo(x, y, z + 0.32, color === light ? 0x83ceff : color, 5 + n * 0.68, 3.55)
   }
 
+  function depot(x, z, a, w, d, h, hot, num, text) {
+    local(x, z, a, () => {
+      const f = d / 2,
+        edge = hot ? alarm : cyan,
+        tint = hot ? 0xff9989 : 0x658db8
+      block(0, 0, w, d, h)
+      box(0, h / 2, 0, w, h, d, tint, hot ? cargo : plate, 3.7)
+      box(0, 0.61, 0, w + 0.09, 1.22, d + 0.09, 0x727d89, wall, 3)
+      box(0, h - 0.19, 0, w + 0.48, 0.38, d + 0.56, black)
+      box(0, h - 0.4, 0, w + 0.39, 0.078, d + 0.51, edge, glowMat)
+      for (let sign of [-1, 1]) {
+        let u = sign * (w / 2 - 0.23)
+        box(u, h * 0.5, f + 0.14, 0.37, h, 0.37, iron)
+        box(u, h * 0.47, f + 0.34, 0.09, h * 0.77, 0.05, edge, glowMat)
+        box(sign * (w / 2 + 0.065), h * 0.51, 0, 0.12, 0.32, d, zinc)
+        for (let i = 0; i < 3; i++) {
+          const y = h * 0.53 + i * 0.36
+          pipe(sign * (w / 2 + 0.16), y, -f, sign * (w / 2 + 0.16), y, f, 0.135, zinc)
+        }
+        label(sign * (w / 2 + 0.18), 2.24, 0, d * 0.64, 2.12, num, signs.white, '', sign * half)
+      }
+      for (let u = -w * 0.5 + 1.15; u < w * 0.5 - 0.8; u += 1.13) {
+        box(u, h - 1.42, f + 0.09, 1.08, 1.28, 0.19, black)
+        box(
+          u,
+          h - 1.42,
+          f + 0.2,
+          0.94,
+          1.07,
+          0.05,
+          rand() > 0.51 ? (hot ? 0xff9867 : 0x9fe5ff) : 0x243450,
+          glowMat
+        )
+        box(u, h - 1.44, f + 0.24, 0.97, 0.062, 0.1, iron)
+        box(u, h - 1.44, f + 0.24, 0.055, 1.1, 0.1, iron)
+      }
+      const u = -w * 0.13
+      box(u, 2.12, f + 0.17, 5.37, 4.24, 0.33, black)
+      box(u, 2.05, f + 0.36, 4.92, 4.1, 0.09, 0x8199a9, plate, 2)
+      for (let i = 0; i < 22; i++) box(u, 0.15 + 0.18 * i, f + 0.425, 4.96, 0.03, 0.044, black)
+      for (const dir of [-1, 1]) {
+        box(u + dir * 2.52, 1.14, f + 0.46, 0.21, 2.28, 0.15, orange)
+        for (let i = 0; i < 6; i++) box(u + dir * 2.52, 0.34 * i + 0.28, f + 0.55, 0.22, 0.15, 0.035, black)
+      }
+      box(u, 4.49, f + 0.64, 6.39, 0.24, 1.59, iron)
+      box(u, 4.29, f + 0.99, 4.4, 0.15, 0.16, edge, glowMat)
+      halo(u, 4.2, f + 1.14, edge, 8, 2.51)
+      box(u, 4.94, f + 1.29, 5.58, 0.74, 0.19, black)
+      label(u, 4.94, f + 1.4, 5.46, 0.65, text, hot ? signs.red : signs.blue, '#0c1820')
+      label(w * 0.3, 3.44, f + 0.07, 3.3, 2.81, num)
+      label(w * 0.3, 1.71, f + 0.1, 2.55, 0.47, 'BERTH', signs.yellow)
+      rails(0, h, f, w)
+      box(-1.66, h + 0.78, 0, 4.76, 1.56, 3.35, 0x738399, plate, 2)
+      for (let i = 0; i < 6; i++) box(-1.66, h + 0.26 + i * 0.21, 1.7, 4.1, 0.09, 0.07, black)
+      pipe(2, h, 1, 2, h + 3.09, 1, 0.072, zinc)
+      beacon(2, h + 3.09, 1)
+      lamps(w * 0.31, h + 0.46, f + 0.11, 4)
+    })
+  }
+  depot(16.7, -6.8, -half, 13.4, 6.3, 8.4, true, '12', 'CUSTOMS')
+  depot(-16.4, 6.7, half, 11.5, 5.86, 7.36, false, '09', 'COLD STORE')
+  depot(4.44, 18.1, PI, 14.08, 5.2, 8, true, '14', 'QUARANTINE')
+
   // Quay edge, mooring posts, wire mesh and cable runs.
   const meshMap = canvas(128, (c, n) => {
     c.strokeStyle = '#25364a'
