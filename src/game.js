@@ -251,10 +251,12 @@ export class Game {
         this[field] = saved[field]
       this.perks = new Set(saved.perks)
       this.inventory = JSON.parse(JSON.stringify(saved.inventory))
-      this.health = this.maxHealth
+      this.health = Number.isFinite(saved.health) ? clamp(saved.health, 1, this.maxHealth) : this.maxHealth
+      this.instant = Number.isFinite(saved.instant) ? clamp(saved.instant, 0, 15) : 0
+      this.arcHits = Number.isSafeInteger(saved.arcHits) ? clamp(saved.arcHits, 0, 3) : 0
       this.wave = saved.wave - 1
       this.time = Number.isFinite(saved.time) ? max(0, saved.time) : 0
-      this.rescue = Number.isFinite(saved.rescue) ? clamp(saved.rescue, 0, 0.99) : 0
+      this.rescue = Number.isFinite(saved.rescue) ? clamp(saved.rescue, 0, 1) : 0
       this.exitOpen = saved.wave > 5
     }
     this.begin(!!saved)

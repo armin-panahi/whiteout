@@ -37,6 +37,9 @@ export function snapshot(game) {
     usedRevive,
     time,
     rescue,
+    health: game.health,
+    instant: game.instant,
+    arcHits: game.arcHits % 4,
     inventory: JSON.parse(JSON.stringify(inventory)),
     perks: [...game.perks],
   }
