@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "description": "WHITEOUT - offline first-person zombie survival",
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "test": "node test.mjs"
   },
   "type": "module",
   "dependencies": {

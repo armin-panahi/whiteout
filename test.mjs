@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+import './navigation.test.mjs'
+
+const browser = await chromium.launch({
+  channel: process.env.BROWSER_CHANNEL || 'chrome',
+  args: ['--enable-unsafe-swiftshader'],
+})
+try {
+  const page = await browser.newPage({ offline: true, viewport: { width: 960, height: 540 } })
+  const failures = []
+  page.on('pageerror', err => failures.push(err.message))
+  page.on('console', m => {
+    if (m.type() === 'error') failures.push(m.text().slice(0, 200))
+  })
+  page.on('request', req => {
+    if (/^https?:/.test(req.url())) failures.push(req.url())
+  })
+  await page.goto(new URL('./index.html', import.meta.url).href)
+  assert.match(await page.title(), /WHITEOUT/)
+  const expectText = async (id, txt) =>
+    page.waitForFunction(([id, txt]) => document.getElementById(id).textContent === txt, [id, txt])
+  await page.click('#front [data-panel=help]')
+  await page.click('#back')
+  await page.click('#front [data-panel=settings]')
+  await page.selectOption('#quality', '0')
+  await page.click('#back')
+  await page.click('#start')
+  await page.waitForSelector('#hud:visible')
+  await page.mouse.click(480, 270)
+  await expectText('ammo', '29')
+  await page.keyboard.press('r')
+  await expectText('reserve', '149')
+  await expectText('ammo', '30')
+  await page.keyboard.press('g')
+  await expectText('grenades', '1')
+  await page.keyboard.press('2')
+  await expectText('name', 'P15')
+  await page.keyboard.press('p')
+  await page.waitForSelector('#pause:visible')
+  await page.click('#resume')
+  await page.waitForSelector('#results:visible', { timeout: 95000 })
+  await page.click('#restart')
+  await page.waitForSelector('#hud:visible')
+  await expectText('hp', '100')
+  await expectText('ammo', '30')
+  await expectText('reserve', '150')
+  await expectText('kills', '0')
+  await page.keyboard.press('p')
+  await page.click('#pause .quit')
+  await page.waitForSelector('#front:visible')
+  assert.deepEqual(failures, [])
+  console.log(
+    'Navigation, offline play, ammo, grenade, swap, pause, defeat, restart and return to menu passed.'
+  )
+} finally {
+  await browser.close()
+}
