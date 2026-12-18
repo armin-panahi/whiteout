@@ -2,6 +2,7 @@ import * as T from 'three'
 import { Arms } from './arms.js'
 import { buildWorld } from './world.js'
 import { buildHarbor } from './harbor.js'
+import { Extraction } from './extraction.js'
 import { CombatFX, slamRange } from './combat-fx.js'
 import { perks, choices, fa, snapshot, checkpoint } from './progression.js'
 import { Navigation } from './nav.js'
@@ -142,8 +143,9 @@ export class Game {
       const hulls = world.boxes.map(
         ({ x, z, w, d, h }) => new T.Box3(vec(x - w / 2, 0, z - d / 2), vec(x + w / 2, h, z + d / 2))
       )
+      const extraction = new Extraction(scene, world.shine)
       const fx = new CombatFX(scene)
-      this.maps.set(arena, { arena, world, scene, nav, hulls, fx })
+      this.maps.set(arena, { arena, world, scene, nav, hulls, extraction, fx })
     }
     this.clearActors()
     Object.assign(this, this.maps.get(arena))
@@ -181,11 +183,16 @@ export class Game {
   reset(saved = null) {
     this.clearActors()
     this.fx.reset()
+    this.extraction.reset()
     this.perks = new Set()
     this.boss = null
     this.pickDue = false
     this.usedRevive = false
     this.arcHits = 0
+    this.escaped = false
+    this.rescue = 0
+    this.exitOpen = false
+    this.exitTime = 0
     this.healDelay = 0
     this.saved = false
     this.hitBearing = 0
@@ -247,6 +254,8 @@ export class Game {
       this.health = this.maxHealth
       this.wave = saved.wave - 1
       this.time = Number.isFinite(saved.time) ? max(0, saved.time) : 0
+      this.rescue = Number.isFinite(saved.rescue) ? clamp(saved.rescue, 0, 0.99) : 0
+      this.exitOpen = saved.wave > 5
     }
     this.begin(!!saved)
     this.cameraUpdate(0)
@@ -473,6 +482,10 @@ export class Game {
         this.audio.play('pickup')
         this.tip('پایان موج  ‌ +۲۰۰ امتیاز', 2.45)
         this.pickDue = this.wave % 2 === 1 && this.perks.size < Object.keys(perks).length
+        if (this.wave === 5) {
+          this.exitOpen = true
+          this.audio.play('rescue')
+        }
       }
       this.intermission -= dt
       if (this.pickDue && this.intermission < 6.45 && !this.ending) {
@@ -487,6 +500,15 @@ export class Game {
     this.perks.add(key)
     this.audio.play('choose')
     this.tip(perks[key][0] + ' فعال شد', 1.8)
+  }
+  rescueStep(dt) {
+    if (!this.exitOpen) return
+    if (dist(this.p, { x: 0, z: -12 }) <= 2.85 && !this.ending) {
+      this.rescue = min(1, this.rescue + dt / 12)
+      if (this.rescue === 1) this.escaped = true
+    }
+    this.extraction.update(dt, this.rescue, this.time, true, this.escaped)
+    this.audio.rotor(0.12 + 0.46 * this.rescue)
   }
   drop(pos) {
     const mesh = new T.Mesh(this.bonuses, this.bonusMat)
@@ -964,6 +986,20 @@ export class Game {
       c.fillRect(s.x - 0.78, s.z - 0.78, 1.56, 1.56)
     }
     c.restore()
+    if (this.exitOpen) {
+      const dx = -this.p.x,
+        dz = -12 - this.p.z,
+        k = min(7, 136 / max(0.01, hypot(dx, dz)))
+      c.save()
+      c.translate(dx * k, dz * k)
+      circle(2.85 * k, '#50fff0', 4)
+      c.fillStyle = '#50fff0'
+      c.font = 'bold 20px Arial'
+      c.textAlign = 'center'
+      c.rotate(-this.yaw)
+      c.fillText('H', 0, 7)
+      c.restore()
+    }
     for (const e of this.enemies) {
       if (e.hp <= 0) continue
       const d = dist(e.pos, this.p)
@@ -1015,6 +1051,18 @@ export class Game {
     }
     $('bearing').style.opacity = this.damage
     $('bearing').style.transform = 'rotate(' + (this.hitBearing + this.yaw) + 'rad)'
+    $('objective').hidden = !this.exitOpen || !!boss
+    if (this.exitOpen) {
+      const d = dist(this.p, { x: 0, z: -12 })
+      const text =
+        d <= 2.85
+          ? 'تا خروج  ' + fa(Math.ceil((1 - this.rescue) * 12)) + ' ثانیه'
+          : 'محل نجات  ·  ' + fa(Math.round(d)) + ' متر'
+      set('mission', this.escaped ? 'نجات موفق' : text)
+      $('missionBar').style.transform = 'scaleX(' + this.rescue + ')'
+      $('direction').style.transform = 'rotate(' + (Math.atan2(-this.p.x, this.p.z + 12) + this.yaw) + 'rad)'
+      $('direction').hidden = d <= 2.85
+    }
     const active = [...this.perks].filter(key => key !== 'revive' || !this.usedRevive)
     if ($('traits').dataset.ids !== active.join()) {
       $('traits').dataset.ids = active.join()
@@ -1101,6 +1149,10 @@ export class Game {
   }
   tick(dt) {
     this.time += dt
+    if (this.escaped) {
+      this.depart(dt)
+      return
+    }
     for (const key of [
       'instant',
       'invincible',
@@ -1120,9 +1172,27 @@ export class Game {
     this.supplies(dt)
     this.particlesStep(dt)
     this.fx.step(dt, this.time, this.boss)
+    this.rescueStep(dt)
     this.world.update(dt, this.time, this.camera, this.audio, this.opts.quality)
     this.hud()
     this.render(dt)
     if (this.ending) this.end(this)
+  }
+  depart(dt) {
+    if (!this.exitTime) {
+      this.audio.play('victory')
+      this.fx.reset()
+      checkpoint(this.arena, null)
+      $('hud').hidden = true
+    }
+    this.exitTime += dt
+    this.audio.rotor(max(0, 0.68 - this.exitTime * 0.14))
+    this.extraction.update(dt, 1, this.time, true, true)
+    this.camera.position.set(-1.3, 1.67 + this.exitTime * 0.86, 3.8 + this.exitTime * 1.95)
+    this.camera.lookAt(this.extraction.craft.airframe.position)
+    this.world.update(dt, this.time, this.camera, this.audio, this.opts.quality)
+    this.renderer.clear()
+    this.renderer.render(this.scene, this.camera)
+    if (this.exitTime > 4.8) this.end(this)
   }
 }

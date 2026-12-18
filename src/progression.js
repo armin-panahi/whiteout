@@ -23,7 +23,8 @@ export function choices(owned, wave) {
   return pool.slice(0, 3)
 }
 export function snapshot(game) {
-  const { wave, points, maxHealth, kills, heads, power, gun, grenades, inventory, usedRevive, time } = game
+  const { wave, points, maxHealth, kills, heads, power, gun, grenades, inventory, usedRevive, time, rescue } =
+    game
   return {
     wave,
     points,
@@ -35,6 +36,7 @@ export function snapshot(game) {
     grenades,
     usedRevive,
     time,
+    rescue,
     inventory: JSON.parse(JSON.stringify(inventory)),
     perks: [...game.perks],
   }

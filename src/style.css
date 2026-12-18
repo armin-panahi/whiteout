@@ -821,6 +821,7 @@ nav button:not(.primary) {
   opacity: 0;
 }
 #enemyBar,
+#objective,
 #alert {
   position: absolute;
   left: 50%;
@@ -831,23 +832,40 @@ nav button:not(.primary) {
   color: #ffc49e;
   font-size: 1em;
 }
-#enemyBar div {
+#enemyBar div,
+#objective div {
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
-#enemyBar i {
+#enemyBar i,
+#objective i {
   display: block;
   background: #0d1219aa;
   height: 0.42em;
   box-shadow: 0 0 0 1px #0006;
   margin-top: 0.3em;
 }
-#bossLife {
+#bossLife,
+#missionBar {
   display: block;
   height: 100%;
   background: #ff4e21;
   transform-origin: left;
+}
+#objective {
+  color: #a7fff5;
+  width: min(15em, 48vw);
+}
+#objective div {
+  justify-content: center;
+  gap: 0.65em;
+}
+#direction {
+  height: 1em;
+}
+#missionBar {
+  background: #45ffdc;
 }
 #alert {
   top: 32%;
@@ -899,7 +917,8 @@ nav button:not(.primary) {
   #options small {
     margin-top: 0.2em;
   }
-  #enemyBar {
+  #enemyBar,
+  #objective {
     top: 14%;
   }
 }
@@ -925,7 +944,8 @@ nav button:not(.primary) {
   #options svg {
     margin-bottom: 0.55em;
   }
-  #enemyBar {
+  #enemyBar,
+  #objective {
     top: 16%;
     font-size: 0.93em;
   }

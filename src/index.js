@@ -197,7 +197,7 @@ document.addEventListener('pointerlockchange', () => {
   if (locked && state !== 'playing' && state !== 'loading') document.exitPointerLock()
 })
 function pause() {
-  if (state !== 'playing') return
+  if (state !== 'playing' || game.escaped) return
   $('runInfo').textContent =
     arenas[game.arena] + '  ·  موج ' + fa(game.wave) + (game.saved ? '  ·  ذخیره در ابتدای موج' : '')
   $('owned').replaceChildren()
@@ -252,12 +252,14 @@ function reward(keys) {
   }
   dialog('rewards')
 }
-function finish({ wave, kills, heads, arena, time }) {
+function finish({ wave, kills, heads, arena, escaped, time }) {
   state = 'dead'
   release()
   audio.rotor(0)
-  audio.play('end')
+  if (!escaped) audio.play('end')
   checkpoint(arena, null)
+  titles.results = escaped ? 'نجات موفق' : 'پایان بازی'
+  $('restart').textContent = escaped ? 'بازی تازه' : 'تلاش دوباره'
   $('summary').textContent =
     arenas[arena] + '  ·  ' + fa(Math.floor(time / 60)) + ' دقیقه و ' + fa(Math.floor(time % 60)) + ' ثانیه'
   opts.best = Math.max(wave, opts.best)
@@ -340,6 +342,7 @@ window.addEventListener('keydown', e => {
     if (state === 'menu' && !panel && e.code === 'Enter' && document.activeElement === document.body) start()
     return
   }
+  if (game.escaped) return
   e.preventDefault()
   input.keys.add(e.code)
   if (!e.repeat) game.action(e.code)
