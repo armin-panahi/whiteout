@@ -328,6 +328,61 @@ export async function buildHarbor(scene) {
     halo(x, y, z + 0.32, color === light ? 0x83ceff : color, 5 + n * 0.68, 3.55)
   }
 
+  // A pair of cantilever container cranes extends over the water. Asymmetric
+  // counterweights, ladder cage, cable stays and a suspended spreader give each
+  // crane a readable silhouette from below as well as across the pier.
+  function crane(x, z, a, tint) {
+    local(x, z, a, () => {
+      box(0, -0.8, 0, 9, 1.8, 9, 0x596f81, wall, 3)
+      for (const s of [-1, 1]) {
+        for (const k of [-1, 1]) {
+          const u = 3 * s,
+            v = 2.8 * k
+          box(u, 0.63, v, 2, 1.25, 1.56, iron)
+          pipe(u, 1, v, u * 0.3, 10, v * 0.81, 0.49, tint, plate)
+          pipe(u, 1, v, -u * 0.3, 9, v * 0.81, 0.13, iron)
+          pipe(u, 1, v, u * 0.3, 9, -v * 0.81, 0.17, zinc)
+        }
+        const v = 2.15 * s
+        box(0, 9.12, v, 7.44, 0.52, 0.62, tint)
+        box(3.5, 10.43, v, 23, 1.23, 0.52, tint, plate, 2)
+        box(3.5, 9.74, v, 23.2, 0.17, 0.74, iron)
+        box(3.5, 11.12, v, 23.2, 0.17, 0.74, iron)
+        for (let i = 0; i < 11; i++) {
+          pipe(-7.93 + 2.07 * i, 11, v, -6.9 + 2.07 * i, 9.9, v, 0.078, black)
+          pipe(-6.9 + 2.07 * i, 9.9, v, -5.86 + 2.07 * i, 11, v, 0.078, black)
+        }
+        pipe(-2, 10, v, -1, 16, v, 0.24, tint)
+        pipe(2, 10, v, -1, 16, v, 0.24, tint)
+        for (const px of [-8, 7.4, 14.9]) pipe(-1, 15.95, v, px, 11, v, 0.059, zinc)
+        rails(3.5, 11.2, v, 23)
+        pipe(5, 9.73, s * 1.6, 6.3, 6.95, s * 0.85, 0.066, black)
+        pipe(8.5, 9.73, s * 1.6, 7.2, 6.95, s * 0.85, 0.066, black)
+        box(6.7, 6.73, s * 0.85, 3.1, 0.42, 0.3, orange)
+        for (let i = 0; i < 5; i++) box(5.4 + i * 0.62, 6.73, s * 0.85, 0.22, 0.46, 0.34, black)
+      }
+      for (let i = 0; i < 13; i++) box(-7.8 + i * 1.88, 10.1, 0, 0.32, 0.6, 4.24, tint)
+      box(-1, 15.99, 0, 0.84, 0.34, 4.7, tint)
+      beacon(-1, 16.17, 2.1)
+      beacon(14.8, 11.21, 2.12)
+      box(-5.96, 9.86, 0, 3.77, 3.26, 4.12, 0x586776, plate, 2)
+      box(6.74, 9.71, 0, 4, 0.34, 3.63, iron)
+      box(6.7, 6.7, 0, 2, 0.22, 1.9, zinc)
+      box(1.33, 9.45, 2.96, 2.96, 2.85, 1.76, tint)
+      box(1.33, 9.74, 3.05, 3, 1.54, 1.98, 0xffbb5c, glowMat)
+      for (let i = 0; i < 5; i++) box(-0.15 + i * 0.74, 9.74, 4.06, 0.08, 1.58, 0.08, black)
+      box(1.33, 10.64, 3.07, 3.33, 0.26, 2.19, iron)
+      for (let i = 0; i < 21; i++) box(-1.73, 1.14 + i * 0.42, 2.86, 0.64, 0.04, 0.055, zinc)
+      for (let i of [-1, 1]) box(-1.73 + i * 0.31, 5.25, 2.86, 0.056, 8.56, 0.055, zinc)
+      lamps(0.92, 7.88, 3.4)
+      lamps(11, 9.55, 2.21, 3)
+      label(-4.4, 10.43, 2.44, 4.5, 0.87, 'PORT  12')
+    })
+  }
+  crane(-12, -25.1, 0.06, 0xff4821)
+  crane(26, 7, half + 0.39, 0xd53524)
+  crane(-26, 12, -0.67, 0xd18226)
+
   function depot(x, z, a, w, d, h, hot, num, text) {
     local(x, z, a, () => {
       const f = d / 2,
