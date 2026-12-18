@@ -114,3 +114,203 @@ export function prepareUndead() {
 
 // Two glowing cores and their soft bloom drawn on a single head-local plane.
 const eyePlane = new THREE.PlaneGeometry(0.245, 0.144)
+function shine(sockets) {
+  const gap = sockets.position.x
+  const material = new THREE.ShaderMaterial({
+    uniforms: { gap: { value: gap }, brightness: { value: 1 } },
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexShader: `
+            varying vec2 d;
+            varying float fade;
+            void main(){
+                d=position.xy;
+                vec4 p=modelViewMatrix*vec4(position,1.);
+                float facing=dot(normalize(normalMatrix*normal),normalize(-p.xyz));
+                fade=(1.-smoothstep(15.,47.,-p.z))*smoothstep(.15,.55,facing);
+                gl_Position=projectionMatrix*p;
+            }`,
+    fragmentShader: `
+            varying vec2 d;
+            varying float fade;
+            uniform float gap;
+            uniform float brightness;
+            void main(){
+                vec2 uv=vec2(abs(d.x)-gap, d.y*1.24);
+                float r=length(uv);
+                float blur=min(.015,fwidth(r)*.75);
+                float core=1.-smoothstep(.007-blur,.015+blur,r);
+                float halo=exp(-r*r*960.);
+                gl_FragColor=vec4(vec3(1.,.22,.025)*halo*.75 +
+                    vec3(1.,.69,.2)*core,fade*brightness);
+            }`,
+  })
+  const eyes = new THREE.Mesh(eyePlane, material)
+  eyes.position.set(-gap, 0, 0.006)
+  sockets.add(eyes)
+  return material.uniforms.brightness
+}
+
+// Solve leg angles against the ground in the sagittal plane, using each rig's
+// original joint locations. The stance foot travels at constant speed.
+function makeLeg(thigh, shin, foot, side) {
+  const a = shin.position,
+    b = foot.position
+  const A = hypot(a.y, a.z),
+    B = hypot(b.y, b.z),
+    length = A + B
+  const upper = atan2(a.z, -a.y),
+    lower = atan2(b.z, -b.y)
+  return function pose(phase, hipHeight, speed, stride, roll, fall) {
+    const t = (((phase / tau + (side === 1 ? 0.5 : 0)) % 1) + 1) % 1
+    const support = 0.57 - speed * 0.18
+    const lift = saturate((t - support) / (1 - support))
+    const forward = t < support ? 1 - (2 * t) / support : 2 * smooth(0, 1, lift) - 1
+    const swing = sin(lift * PI)
+    const up = swing * (0.074 + 0.128 * speed) * (side > 0 ? 0.9 : 1)
+    const drop = hipHeight + roll * side * 0.108 - 0.078 - up * (1 - fall)
+    const dz = mix(forward * stride - 0.017, length - 0.014 + 0.008 * side, fall * fall)
+    const D = min(length - 0.002, hypot(drop, dz))
+    const base = atan2(dz, drop)
+    const bend = acos(Math.min(1, (A * A + D * D - B * B) / (2 * A * D)))
+    const knee = PI - acos(Math.min(1, Math.max(-1, (A * A + B * B - D * D) / (2 * A * B))))
+    const flex = upper - base - bend
+    const hinge = knee + lower - upper
+    thigh.rotation.x = flex + PI * 0.5 * fall
+    thigh.rotation.z = side * (fall * 0.22 - 0.05) - roll
+    shin.rotation.x = hinge
+    foot.rotation.x = mix(-flex - hinge + 0.5 * swing, -lower + 0.1, fall)
+  }
+}
+
+const tints = [0xbfc4c1, 0x899aa1, 0xa18a73, 0x9a967d, 0x788d8d]
+// The caller controls translation and yaw. Model space is metres, +Z forward.
+// Phase runs in radians, attack and death advance from 0 to 1, hit decays to 0.
+export function createUndead(kind = 'walker', index = 0) {
+  const brute = kind === 'brute',
+    runner = kind === 'runner'
+  const model = brute ? 1 : runner ? 0 : [0, 1, 0, 2, 1, 0, 2][index % 7]
+  const worker = model === 1,
+    girl = model === 2
+  const root = new THREE.Group(),
+    rig = clone(templates[model])
+  root.add(rig)
+  const get = name => rig.getObjectByName(name)
+  const body = get('Body'),
+    hip = get('Pelvis'),
+    spine = get('Spine'),
+    neck = get('Neck')
+  const head = get('Head'),
+    jaw = get('Jaw'),
+    eyes = shine(get('Sockets'))
+  const mat = (body.material = body.material.clone())
+  const seed = (index * 1.713) % tau,
+    mirror = index % 2 ? 1 : -1
+  const aggression = 0.9 + 0.1 * sin(seed)
+  weather(mat, seed, brute ? 0x9c7566 : runner ? 0xc99c89 : tints[index % tints.length])
+  if (brute) {
+    spine.scale.set(1.24, 1, 1.16)
+    neck.scale.set(0.9, 1, 0.97)
+  }
+  const hipY = hip.position.y,
+    hipZ = hip.position.z
+  const arms = ['L', 'R'].map((suffix, i) => ({
+    side: i ? -1 : 1,
+    arm: get('Arm' + suffix),
+    fore: get('Forearm' + suffix),
+    hand: get('Hand' + suffix),
+    step: makeLeg(get('Thigh' + suffix), get('Shin' + suffix), get('Foot' + suffix), i ? -1 : 1),
+  }))
+  let time = seed
+
+  function update(dt, phase, attack = 0, hit = 0, dead = 0) {
+    time += dt
+    const fall = smooth(0.04, 0.9, dead),
+      limp = 1 - fall
+    const buckle = sin(fall * PI)
+    const attackPower = smooth(0.18, 0.56, attack) * (1 - smooth(0.6, 1, attack)) * limp
+    const wind = smooth(0, 0.21, attack) * (1 - smooth(0.2, 0.48, attack)) * limp
+    const sway = sin(phase),
+      bounce = cos(phase * 2)
+    const hurry = runner ? 1 : 0
+    const stride = (runner ? 0.337 : girl ? 0.205 : 0.295) * (1 - attackPower * 0.6)
+    const weave = sin(time * 2.17)
+    const lean = mirror * (0.052 + 0.05 * sin(seed))
+    const roll = (0.046 * sway + 0.02 * weave) * limp
+    const pelvis =
+      hipY - (runner ? 0.052 : 0.03) - (0.021 + hurry * 0.032) * bounce - 0.065 * attackPower - 0.021 * hit
+    hip.position.set(
+      (0.039 * sway + 0.009 * weave) * limp + mirror * 0.06 * fall,
+      mix(pelvis, 0.132, fall) - 0.04 * buckle,
+      hipZ + attackPower * 0.084 - 0.32 * fall
+    )
+    hip.rotation.set(-PI * 0.5 * fall, 0.094 * sway * limp, roll)
+    spine.rotation.set(
+      mix(
+        (worker ? 0.074 : girl ? 0.146 : 0.216) +
+          hurry * 0.166 +
+          0.04 * bounce +
+          0.036 * weave +
+          attackPower * 0.245 -
+          wind * 0.16 -
+          hit * 0.31,
+        worker ? -0.16 : -0.055,
+        fall
+      ),
+      (-0.19 * sway + mirror * (wind * 0.27 - attackPower * 0.33)) * limp,
+      (lean - 0.098 * sway + 0.038 * sin(time * 3.1) + mirror * 0.2 * hit) * limp + 0.08 * fall * mirror
+    )
+    // A brief, irregular head twitch breaks the repetitive walk.
+    const twitch = Math.pow(max(0, sin(time * 2.11)), 14) * sin(time * 32)
+    neck.rotation.set(
+      mix(-spine.rotation.x * 0.74 + 0.043 * weave + 0.06 * twitch - 0.24 * hit, worker ? -0.22 : 0.06, fall),
+      (0.11 * sin(phase + 0.54) + 0.08 * twitch + mirror * 0.28 * hit) * limp,
+      0.1 * mirror + (0.145 * sin(time * 1.8) + 0.065 * sway + 0.14 * twitch) * limp
+    )
+    jaw.rotation.x = (0.124 + 0.068 * weave + 0.19 * attackPower + 0.055 * twitch) * limp
+    eyes.value = (1 + 0.09 * twitch + 0.22 * attackPower) * (1 - smooth(0.02, 0.53, dead))
+    mat.emissive.setRGB(0.22 * hit, 0.017 * hit, 0.003 * hit)
+    for (const { side, arm, fore, hand, step } of arms) {
+      step(phase, hip.position.y, hurry, stride, roll, fall)
+      const reach = side === mirror
+      const wave = sin(phase + side * 0.37) * side
+      const lift = reach ? 1 : 0.41
+      const raised = (runner ? 0.17 : reach ? 0.76 : 0.36) * aggression
+      const windup = girl ? 0.69 : worker ? 1.08 : 0.81
+      const swipe = (attackPower * 0.57 + wind * windup) * lift
+      const shoulder = girl ? -0.17 : worker ? -0.31 : -0.62
+      const slant = girl ? -0.21 : worker ? -0.39 : -0.23
+      arm.rotation.set(
+        mix(
+          max(-2.01, shoulder - raised + 0.27 * wave * (runner ? 2 : 0.76) - swipe + 0.32 * hit),
+          worker ? 0.02 : girl ? 0.024 : 0.065,
+          fall
+        ),
+        side * mix(0.15 * wind - 0.25 * attackPower - 0.13 - 0.08 * weave, 0.06, fall),
+        side * mix(slant + 0.1 * wave + 0.4 * wind + 0.12 * hit, girl ? -0.3 : 0.1 + 0.12 * side, fall),
+        'YXZ'
+      )
+      fore.rotation.set(
+        mix(
+          (girl ? 0.24 : worker ? 0.11 : -0.2) -
+            0.13 * wave -
+            (runner ? 0.87 : 0) +
+            attackPower * 0.14 -
+            wind * 0.55,
+          worker ? 0.82 : girl ? 1.64 : 0.12,
+          fall
+        ),
+        -side * (0.06 + 0.235 * attackPower) * limp,
+        side * 0.054 * weave * limp
+      )
+      hand.rotation.set(
+        0.19 + 0.13 * wave * limp + 0.33 * attackPower,
+        -side * 0.11,
+        side * (0.1 + 0.08 * sin(time * 4.32) * limp)
+      )
+    }
+  }
+  update(0, 0)
+  return { root, head, update }
+}
