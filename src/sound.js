@@ -151,3 +151,259 @@ function creature(ctx, name, pitch) {
   s.noise(0, duration, 510, 5180, dying ? 0.68 : 0.29, dying ? 0.31 : 0.08, dying ? 2.7 : 3.7)
   return s.render(ctx, bark ? 0.64 : 0.43)
 }
+
+function* buildBank(ctx, bank) {
+  function add(name, length, level, fill) {
+    const s = new Track(length)
+    fill(s)
+    bank[name] = s.render(ctx, level)
+  }
+  for (const name of ['pistol', 'shotgun', 'rifle']) {
+    bank[name] = shot(ctx, name)
+    yield
+  }
+  for (const name of ['groan', 'snarl', 'death']) {
+    bank[name] = []
+    for (const f of [58, 81]) {
+      bank[name].push(creature(ctx, name, f))
+      yield
+    }
+  }
+  for (const name of ['step', 'run']) {
+    const run = name === 'run'
+    add(name, 0.34, run ? 0.53 : 0.42, s => {
+      s.tone(0.004, 0.149, run ? 140 : 113, 48, 0.64)
+      s.noise(0, 0.19, 62, 450, 0.89, 0.011)
+      s.noise(0, 0.17, 850, 7100, 0.26, 0.021)
+      s.noise(0.074, 0.26, 350, 3500, 0.27, 0.034)
+      for (let i = 0; i < 13; i++) s.noise(0.01 + Math.random() * 0.132, 0.029, 1300, 8100, 0.16)
+      if (run) s.metal(0.146, 1090, 0.15)
+    })
+  }
+  add('slash', 0.38, 0.68, s => {
+    s.noise(0, 0.32, 130, 2900, 1.26, 0.075, 4)
+    s.noise(0.065, 0.18, 2200, 11600, 0.48, 0.024)
+    s.tone(0.069, 0.25, 340, 65, 0.41)
+  })
+  for (const name of ['hit', 'head', 'hurt']) {
+    const heavy = name === 'hurt'
+    add(name, heavy ? 0.68 : 0.34, heavy ? 0.86 : 0.66, s => {
+      s.noise(0, 0.23, 82, 1150, 1.8)
+      s.tone(0, heavy ? 0.56 : 0.18, 190, heavy ? 38 : 62, 1.12)
+      for (let i = 0; i < 8; ++i) s.noise(i * 0.012, 0.04, 1000, 7000, 0.54)
+      if (heavy) s.noise(0.057, 0.616, 28, 230, 0.83, 0.029)
+      if (name === 'head') {
+        s.metal(0.024, 2380, 0.62)
+        s.tone(0.034, 0.26, 3210, 2960, 0.225)
+      }
+    })
+  }
+  add('reload', 0.99, 0.58, s => {
+    s.metal(0, 1420, 0.84)
+    s.noise(0.045, 0.18, 420, 3900, 0.47, 0.023)
+    s.metal(0.129, 760, 0.56)
+    s.noise(0.29, 0.39, 200, 3200, 0.43, 0.071, 4.1)
+    s.metal(0.65, 940, 0.67)
+    s.metal(0.756, 620, 1.15)
+  })
+  add('rack', 0.309, 0.65, s => {
+    s.metal(0, 1770, 0.78)
+    s.noise(0.013, 0.174, 470, 5400, 0.72, 0.021)
+    s.metal(0.132, 840, 1.1)
+    s.metal(0.156, 1580, 0.42)
+  })
+  add('dry', 0.14, 0.52, s => s.metal(0, 1260, 0.99))
+  add('flashlight', 0.17, 0.41, s => {
+    s.metal(0, 1190, 0.79)
+    s.metal(0.046, 2240, 0.69)
+  })
+  add('hover', 0.081, 0.21, s => s.metal(0, 840, 0.72))
+  add('fail', 0.34, 0.42, s => {
+    for (const t of [0, 0.122]) s.tone(t, 0.21, 200, 132, 0.79)
+  })
+  add('pickup', 0.49, 0.43, s => {
+    s.metal(0, 870, 0.66)
+    s.tone(0, 0.27, 540, 550, 0.58)
+    s.tone(0.07, 0.41, 820, 825, 0.46)
+  })
+  add('buy', 0.84, 0.51, s => {
+    s.metal(0, 930, 0.97)
+    s.metal(0.096, 1580, 0.59)
+    for (const [j, f] of [392, 587, 784].entries()) s.tone(0.07 * j, 0.68, f, f, 0.41, 0.009)
+  })
+  yield
+  for (const name of ['wave', 'end']) {
+    const end = name === 'end'
+    add(name, 3.54, 0.69, s => {
+      s.noise(0, 2.3, 32, 300, 1.03)
+      s.tone(0, 1.58, 117, 41, 0.87)
+      for (const f of [73.42, 109.9, 146.83, 147.45, 220.1, 312.4]) {
+        s.tone(0.09, 3.4, f, f * (end ? 0.59 : 1.013), 0.25, end ? 0.14 : 0.37, 4.9)
+      }
+      s.metal(0, 378, 0.54)
+    })
+    yield
+  }
+  for (const name of ['explosion', 'thunder']) {
+    const storm = name === 'thunder'
+    add(name, 4.2, storm ? 0.61 : 0.98, s => {
+      s.noise(0, 0.47, 300, storm ? 1800 : 8800, 1.64, 0.004)
+      s.tone(0, 0.98, 155, 34, storm ? 0.38 : 1.65)
+      for (let j = 0; j < 7; ++j) {
+        s.noise(j * 0.17, 2.9, 28, 327 - j * 36, 1.6 / (1 + j * 0.45), 0.024 + j * 0.036)
+      }
+    })
+    yield
+  }
+  return yield* wind(ctx)
+}
+
+function* wind(ctx) {
+  const rate = 16000,
+    seconds = 23
+  const buffer = ctx.createBuffer(2, rate * seconds, rate)
+  for (let c = 0; c < 2; ++c) {
+    const s = new Track(seconds + 1, rate)
+    s.noise(0, seconds + 1, 35, 430, 0.145, 0.01, 0)
+    s.noise(0, seconds + 1, 530, 4900, 0.033, 0.01, 0)
+    yield
+    for (const start of [0.3, 4.7, 11.6, 15.1]) {
+      s.noise(start + c * 0.2, 7, 180, 1220, 0.13, 1.75, 4.6)
+    }
+    yield
+    const out = buffer.getChannelData(c)
+    for (let i = 0; i < out.length; ++i) {
+      const t = i / rate,
+        phase = (TAU * t) / seconds
+      const blend = Math.min(1, t)
+      const rush = s.data[i] * blend + (t < 1 ? s.data[i + out.length] * (1 - blend) : 0)
+      const gust = 0.7 + 0.28 * Math.sin(3 * phase + c * 0.37) + 0.17 * Math.sin(7 * phase)
+      const wire = Math.sin(phase * 7820 + 9 * Math.sin(5 * phase + c * 0.4))
+      out[i] = 0.52 * rush * gust + wire * 0.011 * gust ** 3 + 0.016 * Math.sin(TAU * t * (50 + c / seconds))
+      if (!(i % 81920)) yield
+    }
+  }
+  return buffer
+}
+
+// Short, wide concrete reflections. The input is shared by all emitters.
+function reverb(ctx) {
+  const impulse = ctx.createBuffer(2, Math.floor(ctx.sampleRate * 1.33), ctx.sampleRate)
+  for (let c = 0; c < 2; ++c) {
+    const out = impulse.getChannelData(c)
+    let low = 0
+    for (let i = Math.floor(ctx.sampleRate * 0.034); i < out.length; ++i) {
+      low += 0.47 * (rand() - low)
+      out[i] = low * Math.exp((-6.3 * i) / out.length)
+    }
+  }
+  const room = ctx.createConvolver()
+  room.buffer = impulse
+  return room
+}
+
+export class Sound {
+  constructor() {
+    this.level = 0.75
+    this.paused = false
+    this.last = {}
+    this.bank = {}
+    // Generate in small slices on the title screen, without activating audio.
+    if (typeof requestIdleCallback === 'function' && typeof AudioBuffer === 'function') {
+      this.prep = buildBank(
+        {
+          createBuffer: (numberOfChannels, length, sampleRate) =>
+            new AudioBuffer({ numberOfChannels, length, sampleRate }),
+        },
+        this.bank
+      )
+      const warm = deadline => {
+        if (!this.ambient && !this.prepare(deadline)) requestIdleCallback(warm)
+      }
+      requestIdleCallback(warm)
+    }
+  }
+
+  prepare(deadline) {
+    do {
+      const result = this.prep.next()
+      if (result.done) {
+        this.ambient = result.value
+        this.prep = null
+        return true
+      }
+    } while (!deadline || deadline.timeRemaining() > 8)
+    return false
+  }
+
+  start() {
+    if (!this.ctx) {
+      const Audio = window.AudioContext || window.webkitAudioContext
+      if (!Audio) return
+      const ctx = (this.ctx = new Audio({ latencyHint: 'interactive' }))
+      this.master = ctx.createGain()
+      this.master.gain.value = this.level
+      this.bus = ctx.createGain()
+      const wet = ctx.createGain(),
+        limiter = ctx.createDynamicsCompressor()
+      limiter.threshold.value = -9
+      limiter.knee.value = 8
+      limiter.ratio.value = 9
+      limiter.attack.value = 0.002
+      limiter.release.value = 0.19
+      wet.gain.value = 0.4
+      this.bus.connect(reverb(ctx)).connect(wet).connect(limiter)
+      this.bus.connect(limiter).connect(this.master).connect(ctx.destination)
+      if (!this.ambient) {
+        this.prep ||= buildBank(ctx, this.bank)
+        this.prepare()
+      }
+      const air = ctx.createBufferSource()
+      air.buffer = this.ambient
+      air.loop = true
+      air.connect(limiter)
+      air.start()
+    }
+    this.pause(false)
+  }
+
+  pause(paused) {
+    this.paused = paused
+    if (!this.ctx) return
+    clearTimeout(this.timer)
+    this.volume(this.level)
+    if (paused) {
+      this.timer = setTimeout(() => this.ctx.suspend().catch(() => {}), 125)
+    } else {
+      this.ctx.resume().catch(() => {})
+    }
+  }
+
+  volume(value) {
+    this.level = clamp(value, 0, 1)
+    if (!this.ctx) return
+    const gain = this.master.gain
+    gain.cancelScheduledValues(this.ctx.currentTime)
+    gain.setTargetAtTime(this.paused ? 0 : this.level, this.ctx.currentTime, 0.02)
+  }
+
+  play(name, pan = 0, gain = 1) {
+    const ctx = this.ctx
+    if (!ctx || this.paused || gain <= 0 || !this.level || !this.bank[name]) return
+    // Shotgun pellet impacts and groups of attackers can arrive in one frame.
+    const dt = ctx.currentTime - (this.last[name] ?? -1)
+    if (dt < (name === 'groan' || name === 'snarl' ? 0.16 : 0.022)) return
+    this.last[name] = ctx.currentTime
+    const sample = this.bank[name],
+      source = ctx.createBufferSource()
+    const mix = ctx.createGain(),
+      panner = ctx.createStereoPanner()
+    source.buffer = Array.isArray(sample) ? sample[Math.random() < 0.5 ? 0 : 1] : sample
+    const spread = ['step', 'run', 'groan', 'snarl', 'death', 'hurt'].includes(name) ? 0.135 : 0.042
+    source.playbackRate.value = 1 + spread * rand()
+    mix.gain.value = gain
+    panner.pan.value = clamp(pan, -1, 1)
+    source.connect(mix).connect(panner).connect(this.bus)
+    source.start()
+  }
+}
