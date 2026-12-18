@@ -595,3 +595,85 @@ function triggerHand(group, mats, pistol) {
   p.join(trim, [7.34, -14.52, z + 9.94], [22.29, -22.33, z + 28.54], 5.16, 7.65)
   p.build(group)
 }
+
+function radial(kind) {
+  const size = 128,
+    bytes = new Uint8Array(size * size * 4)
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const dx = (x - 63.5) / 64,
+        dy = (y - 63.5) / 64,
+        d = Math.hypot(dx, dy),
+        a = Math.atan2(dy, dx)
+      const i = 4 * (y * size + x)
+      if (kind === 'dot') {
+        const core = clamp((0.27 - d) * 39, 0, 1)
+        const rim = clamp((0.39 - d) * 29, 0, 1)
+        bytes[i] = 255 * (core + 1 - rim)
+        bytes[i + 1] = 72 * core
+        bytes[i + 2] = 28 * core
+        bytes[i + 3] = 255 * Math.min(1, core + 0.81 * rim + 0.65 * Math.max(0, 1 - d) ** 2.3)
+      } else if (kind === 'smoke') {
+        const turbulence =
+          (sin(14 * dx + cos(19 * dy)) +
+            cos(16 * dy + sin(9 * dx)) +
+            0.5 * cos(31 * dx + 41 * dy) +
+            0.3 * cos(81 * dy - 64 * dx)) *
+          0.092
+        bytes[i] = 206
+        bytes[i + 1] = 217
+        bytes[i + 2] = 230
+        bytes[i + 3] = 255 * clamp((1 - d) * (1 - d + turbulence), 0, 1) * clamp((1 - d) * 4, 0, 1)
+      } else {
+        const beams =
+          0.42 +
+          0.39 * Math.pow(Math.abs(cos(4 * a + 0.24 * sin(9 * a))), 20) +
+          0.11 * sin(13 * a) +
+          0.11 * cos(34 * a) +
+          0.08 * sin(41 * a + 7 * d) +
+          0.05 * sin(97 * a)
+        const core = clamp(1.7 - (d * 3.1) / beams, 0, 1)
+        bytes[i] = 255
+        bytes[i + 1] = 107 + 148 * core
+        bytes[i + 2] = 23 + 119 * core
+        bytes[i + 3] = 255 * Math.min(1, 1.7 * Math.max(0, 1 - d) ** 3 + Math.max(0, 1 - d / beams))
+      }
+    }
+  const texture = new T.DataTexture(bytes, size, size)
+  texture.magFilter = texture.minFilter = T.LinearFilter
+  texture.needsUpdate = true
+  return texture
+}
+
+function gun(name, mats) {
+  const group = new T.Group(),
+    pistol = name === 'pistol',
+    shotgun = name === 'shotgun'
+  const slide = pistol ? sidearm(group, mats) : longGun(group, mats, shotgun)
+  const mount = pistol ? slide : group
+  const sight = optics(mount, mats, pistol, shotgun)
+  const display = ammoDisplay(mount, mats, pistol)
+  const mag = magazine(group, mats, pistol, shotgun)
+  triggerHand(group, mats, pistol)
+  const muzzle = pistol ? -21.2 : shotgun ? -58.6 : -51.3
+  const capacity = pistol ? 15 : shotgun ? 8 : 30
+  display(capacity, capacity)
+  group.visible = false
+  return { group, slide, pistol, shotgun, sight, display, mag, muzzle, capacity }
+}
+
+function casing(parent, mats, shotgun) {
+  const p = new Part(mats.metal)
+  if (shotgun) {
+    p.cyl(red, 0, 0, 0, 1.02, 6.34)
+    p.cyl(0xcf9d54, 0, 0, 2.7, 1.11, 1.08)
+    p.cyl(black, 0, 0, -3.18, 0.91, 0.06)
+  } else {
+    p.cyl(0xe4aa52, 0, 0, 0, 0.54, 3.8)
+    p.cyl(0xaf6e28, 0, 0, -2.16, 0.54, 0.51, 'z', 16, 0.39)
+    p.cyl(black, 0, 0, -2.44, 0.32, 0.06)
+  }
+  const mesh = p.build(parent)
+  mesh.visible = false
+  return { mesh, vel: vec(0, 0, 0), age: 1 }
+}
