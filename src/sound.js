@@ -255,7 +255,85 @@ function* buildBank(ctx, bank) {
     })
     yield
   }
+  add('boss', 3.2, 0.79, s => {
+    s.noise(0, 2.8, 24, 510, 1.5, 0.012)
+    for (const f of [54, 81, 109, 136, 162, 217, 267, 341]) {
+      s.tone(0.02, 3.1, f * 1.41, f, 0.255, 0.18, 4)
+      s.tone(0.49, 2.45, f * 1.07, f * 0.76, 0.23, 0.16, 5)
+    }
+    s.metal(0, 450, 0.67)
+  })
+  add('alarm', 1.87, 0.48, s => {
+    for (const t of [0, 0.56, 1.12]) {
+      for (const f of [441, 447, 882, 1323]) s.tone(t, 0.7, f * 0.8, f, 0.35, 0.036, 3.2)
+      s.noise(t, 0.38, 900, 4200, 0.12)
+    }
+  })
+  add('shockwave', 1.82, 0.93, s => {
+    s.tone(0, 0.68, 283, 32, 1.65)
+    s.tone(0.038, 1.25, 117, 41, 1.16)
+    s.noise(0, 0.25, 1030, 10300, 1.47)
+    s.noise(0.015, 1.68, 42, 1160, 1.34, 0.051)
+    s.noise(0.11, 1.6, 250, 6330, 0.57, 0.15)
+  })
+  yield
+  add('rescue', 2.6, 0.68, s => {
+    // Radio squelch, then a short locator signal and a sustained open fifth.
+    s.noise(0, 0.41, 690, 3520, 0.52)
+    for (const t of [0.09, 0.29, 0.6]) {
+      s.tone(t, 0.42, 884, 880, 0.31)
+      s.tone(t + 0.06, 0.46, 1316, 1318, 0.26)
+    }
+    for (const f of [110, 165, 220, 330, 493.88]) s.tone(0.25, 2.32, f * 0.98, f, 0.21, 0.22, 4)
+  })
+  add('victory', 5.3, 0.72, s => {
+    s.noise(0, 3.6, 28, 380, 1.1)
+    for (const [i, f] of [146.83, 220, 293.66, 369.99, 440, 587.33, 659.25].entries()) {
+      const start = 0.14 * i
+      s.tone(start, 5.22 - start, f * 0.997, f, 0.22, 0.143, 4.3)
+      s.tone(start, 5.22 - start, f * 0.501, f * 0.503, 0.16, 0.43, 4.3)
+      s.tone(start, 1.94, f * 2.003, f * 2, 0.085, 0.011)
+    }
+  })
+  add('choose', 0.68, 0.47, s => {
+    s.metal(0, 1030, 0.73)
+    s.tone(0.028, 0.4, 493, 494, 0.53)
+    s.tone(0.092, 0.57, 742, 740, 0.41)
+  })
+  yield
+  bank.rotor = rotorLoop(ctx)
+  yield
   return yield* wind(ctx)
+}
+
+// Four blade passages per turn. Synchronized pressure pulses, low rotor
+// wash and turbine whine all repeat at full cycles across the loop boundary.
+function rotorLoop(ctx) {
+  const rate = 16000,
+    length = rate * 4
+  const buffer = ctx.createBuffer(1, length, rate),
+    data = buffer.getChannelData(0)
+  const s = new Track(4, rate)
+  s.noise(0, 4, 66, 420, 0.68, 0.001, 0)
+  s.noise(0, 4, 270, 3800, 0.31, 0.001, 0)
+  for (let i = 0; i < length; ++i) {
+    const t = (TAU * i) / length
+    const shaft = t * 19 + 0.025 * Math.sin(t * 3)
+    const pulse = (0.5 + 0.5 * Math.cos(shaft * 4)) ** 2
+    const slap = Math.sin(shaft * 12) + 0.42 * Math.sin(shaft * 8)
+    const whine = Math.sin(t * 4780 + Math.sin(t * 5) * 2)
+    const engine =
+      0.22 * Math.sin(shaft * 11 + 0.34 * Math.sin(shaft * 2)) +
+      0.18 * Math.sin(t * 319 + Math.sin(t * 3) * 6)
+    const wash = s.data[i] * Math.min(1, (length - i) / 160)
+    data[i] =
+      0.25 *
+      (wash * (0.68 + pulse * 0.79) +
+        0.046 * whine +
+        engine +
+        (0.12 + pulse * (0.34 + 0.29 * Math.sin(shaft))) * slap)
+  }
+  return buffer
 }
 
 function* wind(ctx) {
@@ -306,6 +384,7 @@ export class Sound {
   constructor() {
     this.level = 0.75
     this.paused = false
+    this.rotorLevel = 0
     this.last = {}
     this.bank = {}
     // Generate in small slices on the title screen, without activating audio.
@@ -363,6 +442,13 @@ export class Sound {
       air.loop = true
       air.connect(limiter)
       air.start()
+      this.rotorGain = ctx.createGain()
+      this.rotorGain.gain.value = this.rotorLevel
+      const loop = ctx.createBufferSource()
+      loop.buffer = this.bank.rotor
+      loop.loop = true
+      loop.connect(this.rotorGain).connect(limiter)
+      loop.start()
     }
     this.pause(false)
   }
@@ -385,6 +471,16 @@ export class Sound {
     const gain = this.master.gain
     gain.cancelScheduledValues(this.ctx.currentTime)
     gain.setTargetAtTime(this.paused ? 0 : this.level, this.ctx.currentTime, 0.02)
+  }
+
+  rotor(level) {
+    level = clamp(level, 0, 1)
+    if (level === this.rotorLevel) return
+    this.rotorLevel = level
+    if (!this.rotorGain) return
+    const { gain } = this.rotorGain
+    gain.cancelScheduledValues(this.ctx.currentTime)
+    gain.setTargetAtTime(level, this.ctx.currentTime, 0.14)
   }
 
   play(name, pan = 0, gain = 1) {
