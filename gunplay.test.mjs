@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { BoxGeometry, Ray, Vector3 } from 'three'
+import { Surfaces } from './src/surfaces.js'
 import { Recoil, nextShotDelay, pelletOffset } from './src/gunplay.js'
 
 function continuousFire(fps, interval, seconds) {
@@ -41,3 +43,17 @@ const pellets = Array.from({ length: 9 }, (_, i) => pelletOffset(i, 0, 1, () => 
 assert.ok(Math.hypot(...pellets[0]) < 0.18)
 assert.equal(new Set(pellets.slice(1).map(([x, y]) => Math.round((Math.atan2(x, y) * 4) / Math.PI))).size, 8)
 assert.ok(pellets.every(point => Math.hypot(...point) <= 1))
+
+const surfaces = new Surfaces('snow')
+surfaces.add(new BoxGeometry(3, 3, 1).translate(0, 1, -8), 'stone')
+surfaces.add(new BoxGeometry(2, 2, 0.2).rotateY(Math.PI / 4).translate(0, 1, -4), 'metal')
+const ray = new Ray(new Vector3(0, 1, 0), new Vector3(0, 0, -1))
+const panel = surfaces.cast(ray)
+assert.equal(panel.material, 'metal')
+assert.ok(Math.abs(panel.point.z + 4 - 0.1 * Math.SQRT2) < 1e-5)
+assert.ok(Math.abs(panel.normal.x - Math.SQRT1_2) < 1e-5)
+assert.equal(surfaces.cast(ray, 2), null)
+ray.direction.set(0, 1, 0)
+assert.equal(surfaces.cast(ray), null)
+ray.direction.set(0, -1, 0)
+assert.equal(surfaces.cast(ray).material, 'snow')

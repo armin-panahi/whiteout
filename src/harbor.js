@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { Surfaces } from './surfaces.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import { haze } from './world.js'
@@ -201,6 +202,7 @@ export async function buildHarbor(scene) {
     [12, -17],
     [-10, 7],
   ]
+  const surfaces = new Surfaces('wet')
   const batches = new Map(),
     transform = new T.Matrix4(),
     up = new V(0, 1, 0)
@@ -226,6 +228,7 @@ export async function buildHarbor(scene) {
   }
   function batch(g, color, mat = plain) {
     g.applyMatrix4(transform)
+    if (mat !== glowMat) surfaces.add(g, mat === wall ? 'stone' : 'metal')
     const n = g.attributes.position.count,
       arr = new Float32Array(3 * n),
       tint = new T.Color(color)
@@ -855,5 +858,5 @@ export async function buildHarbor(scene) {
     ambient.intensity = lightning ? 3.5 : 1.56
     sky.material.color.setScalar(lightning ? 2.45 : 1)
   }
-  return { boxes, gates, stations, shade, shine, update, sun }
+  return { boxes, gates, stations, surfaces, shade, shine, update, sun }
 }

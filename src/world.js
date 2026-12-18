@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { Surfaces } from './surfaces.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import skyURL from '../assets/sky.webp'
 import pavement from '../assets/terrain.webp'
@@ -95,6 +96,7 @@ export async function buildWorld(scene) {
   sun.shadow.needsUpdate = true
   scene.fog = new T.FogExp2(0x7793b3, 0.023)
   scene.add(ambient, sun)
+  const surfaces = new Surfaces('snow')
   const boxes = [],
     stations = [],
     lights = [],
@@ -125,6 +127,7 @@ export async function buildWorld(scene) {
   }
   function batch(g, color, mat = plain) {
     g.applyMatrix4(transform)
+    if (mat !== emissive) surfaces.add(g, mat === wall ? 'stone' : mat === frost ? 'snow' : 'metal')
     const n = g.attributes.position.count,
       arr = new Float32Array(3 * n),
       tint = new T.Color(color)
@@ -624,5 +627,5 @@ export async function buildWorld(scene) {
     ambient.intensity = lightning ? 2.54 : 1.63
     sky.material.color.setScalar(lightning ? 1.65 : 1)
   }
-  return { boxes, stations, shade, shine, update, sun }
+  return { boxes, stations, surfaces, shade, shine, update, sun }
 }
