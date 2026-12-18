@@ -20,6 +20,24 @@ try {
   })
   await page.goto(new URL('./index.html', import.meta.url).href)
   assert.match(await page.title(), /WHITEOUT/)
+  const brand = await page.evaluate(async () => {
+    const logo = document.querySelector('h1 img')
+    const icon = new Image()
+    const touch = new Image()
+    icon.src = document.querySelector('link[rel=icon]').href
+    touch.src = document.querySelector('link[rel=apple-touch-icon]').href
+    return Promise.all(
+      [logo, icon, touch].map(async image => {
+        await image.decode()
+        return [image.src.startsWith('data:image/'), image.naturalWidth, image.naturalHeight]
+      })
+    )
+  })
+  assert.deepEqual(brand, [
+    [true, 1520, 620],
+    [true, 512, 512],
+    [true, 180, 180],
+  ])
   const expectText = async (id, txt) =>
     page.waitForFunction(([id, txt]) => document.getElementById(id).textContent === txt, [id, txt])
   await page.click('#front [data-panel=help]')

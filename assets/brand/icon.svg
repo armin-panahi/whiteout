@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512">
+  <title>WHITEOUT</title>
+  <rect width="100" height="100" fill="#07121a" rx="18"/>
+  <g transform="translate(4 4) scale(.92)">
+    <path fill="#f3f6f5" d="M3 9h15l8 47 5-11-3-7-2-19L39 7h22l13 12-2 19-3 7 5 11 8-47h15L82 81 63 94 50 66 37 94 18 81Z"/>
+    <path fill="#07121a" d="m18 19 6-2 5 19 16 6 5-2 5 2 16-6 5-19 6 2-6 25-8 9-12 3 2 6-4 8h-8l-4-8 2-6-12-3-8-9Z"/>
+    <path fill="#ff3722" d="m25 33 22 8-5 8-11-3zm50 0-22 8 5 8 11-3Z"/>
+    <path fill="#f3f6f5" d="m44 39 6-7 6 7-3 8 5 9-2 9h-4l-2-7-2 7h-4l-2-9 5-9Z"/>
+    <path fill="#07121a" d="m50 45-4 10h8Z"/>
+  </g>
+</svg>

@@ -112,6 +112,8 @@ h1 {
 h1 img {
   width: 100%;
   height: calc(16.2 * var(--u));
+  object-fit: contain;
+  filter: drop-shadow(0 0.18rem 0.32rem #02080dc9);
 }
 nav {
   display: flex;
@@ -211,6 +213,14 @@ footer b {
 #loading {
   font-size: clamp(20px, 2.4vw, 36px);
   background: #040a10ea;
+  align-content: center;
+  gap: 0.75em;
+}
+#loading::before {
+  content: "";
+  width: 3.2em;
+  height: 3.2em;
+  background: url("@brand(icon)") center / contain no-repeat;
 }
 .panel {
   width: min(440px, 93vw);
