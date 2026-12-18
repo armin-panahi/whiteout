@@ -571,3 +571,79 @@ i:nth-child(4) {
     font-size: 0.9em;
   }
 }
+@media (pointer: coarse) {
+  #keys {
+    display: none;
+  }
+  .mobileHelp {
+    display: block;
+  }
+  #touch {
+    display: block;
+  }
+  #touch button,
+  #stick {
+    pointer-events: all;
+    color: white;
+    background: #0916206b;
+    border: 1px solid #ffffff88;
+    border-radius: 50%;
+    position: absolute;
+    width: 3.9em;
+    height: 3.9em;
+    padding: 0;
+    transform: none;
+    font-size: max(12px, 1em);
+  }
+  #stick {
+    width: 8.5em;
+    height: 8.5em;
+    left: 6%;
+    bottom: 20%;
+  }
+  #stick i {
+    display: block;
+    width: 42%;
+    height: 42%;
+    margin: 29%;
+    background: #ffffff6b;
+    border-radius: 50%;
+  }
+  #touch #fire {
+    right: 6%;
+    bottom: 22%;
+    width: 5.2em;
+    height: 5.2em;
+  }
+  #fire svg,
+  #zoom svg {
+    width: 2em;
+    height: 2em;
+  }
+  #touch #zoom {
+    right: 6%;
+    bottom: calc(22% + 6em);
+  }
+  #load {
+    right: calc(6% + 6em);
+    bottom: 22%;
+  }
+  #throw {
+    right: calc(6% + 10.55em);
+    bottom: 22%;
+  }
+  #change {
+    right: calc(6% + 6em);
+    bottom: calc(22% + 4.5em);
+  }
+  #touch #paws {
+    right: 25%;
+    top: 3%;
+    width: 2.8em;
+    height: 2.8em;
+  }
+  #use {
+    left: 45%;
+    bottom: 10%;
+  }
+}

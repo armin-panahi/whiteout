@@ -123,6 +123,8 @@ function release() {
   input.keys.clear()
   input.fire = input.aim = input.tap = zooming = false
   input.dx = input.dy = input.forward = input.side = 0
+  $('stick').firstElementChild.style.transform = ''
+  $('zoom').style.background = ''
   if (document.pointerLockElement) document.exitPointerLock()
   view.style.cursor = 'auto'
 }
@@ -219,6 +221,7 @@ async function start() {
 $('start').onclick = () => start()
 $('restart').onclick = () => start()
 $('resume').onclick = resume
+$('paws').onclick = pause
 window.addEventListener('blur', pause)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause()
@@ -265,6 +268,72 @@ window.addEventListener('mouseup', e => {
 view.addEventListener('wheel', e => {
   if (state === 'playing') game.action('KeyQ')
 })
+// Independent touch pointers let the player turn, walk and shoot at once.
+function pointerZone(element, begin, move, end) {
+  let active = null,
+    x,
+    y
+  element.onpointerdown = e => {
+    if (!coarse || state !== 'playing' || active !== null) return
+    active = e.pointerId
+    element.setPointerCapture(active)
+    x = e.clientX
+    y = e.clientY
+    begin(e)
+  }
+  element.onpointermove = e => {
+    if (e.pointerId !== active) return
+    move(e, e.clientX - x, e.clientY - y)
+    x = e.clientX
+    y = e.clientY
+  }
+  element.onlostpointercapture = e => {
+    if (e.pointerId === active) {
+      active = null
+      end()
+    }
+  }
+}
+const turn = (_, x, y) => {
+  input.dx += x * 2
+  input.dy += y * 2
+}
+pointerZone(
+  view,
+  () => {},
+  turn,
+  () => {}
+)
+pointerZone(
+  $('fire'),
+  () => (input.tap = input.fire = true),
+  turn,
+  () => (input.fire = false)
+)
+function stick(e) {
+  const r = $('stick').getBoundingClientRect()
+  const x = e.clientX - r.left - r.width / 2,
+    y = e.clientY - r.top - r.height / 2
+  const length = Math.max(r.width * 0.32, Math.hypot(x, y))
+  input.side = x / length
+  input.forward = -y / length
+  $('stick').firstElementChild.style.transform =
+    'translate(' + input.side * 70 + '%,' + -input.forward * 70 + '%)'
+}
+pointerZone($('stick'), stick, stick, () => {
+  input.side = input.forward = 0
+  $('stick').firstElementChild.style.transform = ''
+})
+$('zoom').onclick = () => {
+  zooming = !zooming
+  input.aim = zooming
+  $('zoom').style.background = zooming ? '#d82c20ac' : ''
+}
+$('load').onclick = () => game.action('KeyR')
+$('throw').onclick = () => game.action('KeyG')
+$('use').onclick = () => game.action('KeyE')
+$('change').onclick = () => game.action('KeyQ')
+
 const wind = $('wind'),
   ctx = wind.getContext('2d')
 const reducedMotion = matchMedia('(prefers-reduced-motion:reduce)').matches
