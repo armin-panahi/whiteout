@@ -1,6 +1,6 @@
 import { Game } from './game.js'
 import { Sound } from './sound.js'
-import { arenas, fa } from './progression.js'
+import { arenas, checkpoint, readCheckpoint, fa } from './progression.js'
 
 const $ = id => document.getElementById(id)
 const audio = new Sound()
@@ -51,17 +51,24 @@ const titles = {
   results: 'پایان بازی',
   error: 'اجرای بازی ممکن نیست',
   maps: 'انتخاب نقشه',
+  confirm: 'بازی تازه',
 }
 function refreshMenu() {
+  const saved = readCheckpoint(opts.arena)
+  $('start').querySelector('span').textContent = saved ? 'ادامهٔ موج ' + fa(saved.wave) : 'شروع بازی'
   $('mapSelect').querySelector('span').textContent = arenas[opts.arena]
+  $('fresh').hidden = !saved
   for (const button of document.querySelectorAll('[data-arena]')) {
-    const arena = button.dataset.arena
+    const arena = button.dataset.arena,
+      run = readCheckpoint(arena)
     button.setAttribute('aria-pressed', String(opts.arena === arena))
-    button.querySelector('small').textContent = opts.records[arena]
-      ? 'رکورد موج ' + fa(opts.records[arena])
-      : arena === 'harbor'
-        ? 'شب  /  باران'
-        : 'غروب  /  برف'
+    button.querySelector('small').textContent = run
+      ? 'ذخیرهٔ موج ' + fa(run.wave)
+      : opts.records[arena]
+        ? 'رکورد موج ' + fa(opts.records[arena])
+        : arena === 'harbor'
+          ? 'شب  /  باران'
+          : 'غروب  /  برف'
   }
 }
 refreshMenu()
@@ -76,6 +83,8 @@ for (const button of document.querySelectorAll('[data-arena]'))
     refreshMenu()
     dialog('')
   }
+$('fresh').onclick = () => dialog('confirm')
+$('newRun').onclick = () => start(true)
 const view = $('view')
 const choose = (button, icon, label) => {
   $(button)
@@ -139,6 +148,7 @@ function close() {
   if (!panel || panel === 'results') return
   if (panel === 'pause') resume()
   else if (panel === 'error') quit()
+  else if (panel === 'confirm') dialog('maps')
   else dialog(state === 'paused' ? 'pause' : '')
 }
 for (const button of document.querySelectorAll('[data-panel]'))
@@ -187,7 +197,8 @@ document.addEventListener('pointerlockchange', () => {
 })
 function pause() {
   if (state !== 'playing') return
-  $('runInfo').textContent = arenas[game.arena] + '  ·  موج ' + fa(game.wave)
+  $('runInfo').textContent =
+    arenas[game.arena] + '  ·  موج ' + fa(game.wave) + (game.saved ? '  ·  ذخیره در ابتدای موج' : '')
   state = 'paused'
   release()
   audio.pause(true)
@@ -206,6 +217,7 @@ function finish({ wave, kills, heads, arena, time }) {
   release()
   audio.rotor(0)
   audio.play('end')
+  checkpoint(arena, null)
   $('summary').textContent =
     arenas[arena] + '  ·  ' + fa(Math.floor(time / 60)) + ' دقیقه و ' + fa(Math.floor(time % 60)) + ' ثانیه'
   opts.best = Math.max(wave, opts.best)
@@ -225,8 +237,9 @@ function quit() {
   $('front').hidden = false
   $('hud').hidden = true
 }
-async function start() {
+async function start(fresh = false) {
   if (state === 'loading') return
+  const saved = fresh ? null : readCheckpoint(opts.arena)
   $('loading').textContent = 'در حال آماده‌سازی ' + arenas[opts.arena] + '…'
   state = 'loading'
   dialog('')
@@ -241,8 +254,9 @@ async function start() {
       await game.prepare()
     }
     await game.selectArena(opts.arena)
-    game.reset()
+    game.reset(saved)
     game.tick(0)
+    if (fresh) checkpoint(opts.arena, null)
     $('front').hidden = true
     $('hud').hidden = false
     state = 'playing'
@@ -257,7 +271,7 @@ async function start() {
   }
 }
 $('start').onclick = () => start()
-$('restart').onclick = () => start()
+$('restart').onclick = () => start(true)
 $('resume').onclick = resume
 $('paws').onclick = pause
 window.addEventListener('blur', pause)

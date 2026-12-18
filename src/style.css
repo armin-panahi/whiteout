@@ -730,6 +730,11 @@ nav button:not(.primary) {
 .mapGrid button:hover img {
   transform: scale(1.055);
 }
+.panel #fresh {
+  font-size: 0.89em;
+  color: #fab597;
+  margin-top: 1em;
+}
 #runInfo,
 #summary {
   color: #acd3df;

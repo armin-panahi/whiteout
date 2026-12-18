@@ -2,6 +2,7 @@ import * as T from 'three'
 import { Arms } from './arms.js'
 import { buildWorld } from './world.js'
 import { buildHarbor } from './harbor.js'
+import { fa, snapshot, checkpoint } from './progression.js'
 import { Navigation } from './nav.js'
 import { prepareUndead, createUndead } from './undead.js'
 
@@ -174,9 +175,10 @@ export class Game {
     this.enemies = []
     this.effects = []
   }
-  reset() {
+  reset(saved = null) {
     this.clearActors()
     this.healDelay = 0
+    this.saved = false
     this.hitBearing = 0
     this.grenades = 0
     this.blast.intensity = 0
@@ -228,22 +230,31 @@ export class Game {
     for (const id of ['rifle', 'pistol']) this.equip(id)
     this.burst.intensity = 0
     this.arms.sinceShot = 10
-    this.begin()
+    if (saved) {
+      for (const field of ['maxHealth', 'points', 'kills', 'heads', 'power', 'gun', 'grenades'])
+        this[field] = saved[field]
+      this.inventory = JSON.parse(JSON.stringify(saved.inventory))
+      this.health = this.maxHealth
+      this.wave = saved.wave - 1
+      this.time = Number.isFinite(saved.time) ? max(0, saved.time) : 0
+    }
+    this.begin(!!saved)
     this.cameraUpdate(0)
     this.hud()
   }
   equip(id) {
     this.inventory[id] = { rounds: guns[id].mag, stock: guns[id].reserve }
   }
-  begin() {
+  begin(continuing = false) {
     this.wave++
-    this.grenades = min(4, this.grenades + 2)
+    if (!continuing) this.grenades = min(4, this.grenades + 2)
+    if (this.wave > 1) this.saved = checkpoint(this.arena, snapshot(this))
     this.count = 4 + this.wave * 3
     this.waiting = this.count
     this.intermission = 0
     this.spawnTimer = 1.6
     this.roundTimer = 2.2
-    set('round', 'موج ' + this.wave.toLocaleString('fa-IR'))
+    set('round', 'موج ' + fa(this.wave))
     for (let i = 0; i < min(3 + Math.floor(this.wave / 3), 6); i++) this.spawn()
     this.audio.play('wave', 0, 0.76)
   }
