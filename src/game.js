@@ -489,6 +489,172 @@ export class Game {
     c.updateProjectionMatrix()
     c.updateMatrixWorld()
   }
+  debris(pos, blood, n) {
+    for (let i = 0; i < n; i++) {
+      const vel = vec(random() - 0.5, random() - 0.23, random() - 0.5).multiplyScalar(5)
+      const color = blood ? (random() < 0.5 ? 0x9d0803 : 0x580400) : random() < 0.6 ? 0xffd692 : 0xf56712
+      this.effects.push({
+        pos: pos.clone(),
+        vel,
+        color: new T.Color(color),
+        life: 0.13 + random() * 0.23,
+        size: blood ? 0.024 + random() * 0.039 : 0.019,
+      })
+    }
+  }
+  particlesStep(dt) {
+    const m = new T.Matrix4()
+    let count = 0
+    this.effects = this.effects.filter(f => {
+      f.life -= dt
+      if (f.life <= 0 || count >= 160) return false
+      f.pos.addScaledVector(f.vel, dt)
+      f.vel.y -= 11 * dt
+      const w = f.size * min(1, f.life * 6)
+      this.particles.setMatrixAt(count, m.makeScale(w, w, w).setPosition(f.pos))
+      this.particles.setColorAt(count++, f.color)
+      return true
+    })
+    this.particles.count = count
+    this.particles.instanceMatrix.needsUpdate = true
+    if (this.particles.instanceColor) this.particles.instanceColor.needsUpdate = true
+  }
+  hit(e, amount, head, point) {
+    if (e.hp <= 0) return
+    const dead = (e.hp -= this.instant > 0 ? 1e6 : amount * (1 + this.power * 0.48)) <= 0
+    this.debris(point, true, dead ? 22 : 8)
+    this.markerTimer = dead ? 0.27 : 0.16
+    $('marker').style.color = dead ? '#ff3e21' : '#fff'
+    this.audio.play(head ? 'head' : dead ? 'death' : 'hit')
+    e.hit = 1
+    if (dead) {
+      this.kills++
+      this.count--
+      if (head) this.heads++
+      const reward = (head ? 150 : 100) + (e.kind === 'brute' ? 100 : 0)
+      this.points += reward
+      this.scoreTimer = 0.92
+      set('bonus', (head ? 'هدشات' : 'کشتار') + '  +' + reward)
+    }
+  }
+  strike() {
+    const t = this.enemies
+      .filter(e => {
+        const d = dist(e.pos, this.p)
+        return (
+          e.hp > 0 &&
+          d <= 2.1 &&
+          this.nav.sweep(this.p, e.pos.x - this.p.x, e.pos.z - this.p.z, 0, this.p.y) &&
+          sin(this.yaw) * (this.p.x - e.pos.x) + cos(this.yaw) * (this.p.z - e.pos.z) > 0.4 * d
+        )
+      })
+      .sort((a, b) => dist(a.pos, this.p) - dist(b.pos, this.p))[0]
+    if (t) this.hit(t, 125, false, t.pos.clone().add(vec(0, 1.3, 0)))
+  }
+  // Segment tests stop at cover. Head position follows the animated neck joint.
+  shoot(spec) {
+    const origin = this.camera.position
+    const radius =
+      spec.spread *
+      (this.gun === 'shotgun' ? 1 - 0.23 * this.ads : 1 - 0.89 * this.ads) *
+      (1 + this.walk * 0.53 + this.kick * 0.83)
+    const targets = []
+    for (const e of this.enemies) {
+      if (e.hp <= 0) continue
+      const head = e.head.getWorldPosition(vec())
+      const s = e.scale
+      const torso = e.pos.clone().lerp(head, 0.43)
+      const width = 0.257 * s
+      targets.push({
+        e,
+        skull: new T.Sphere(head, 0.19 * s),
+        torso: new T.Box3(
+          vec(torso.x - width, 0.035, torso.z - width),
+          vec(torso.x + width, head.y - 0.135 * s, torso.z + width)
+        ),
+      })
+    }
+    const ray = new T.Ray(origin),
+      at = vec()
+    for (let n = 0; n < (this.gun === 'shotgun' ? 9 : 1); n++) {
+      const angle = random() * 2 * PI,
+        r = Math.sqrt(random()) * radius
+      ray.direction
+        .set(sin(angle) * r, cos(angle) * r, -1)
+        .normalize()
+        .applyQuaternion(this.camera.quaternion)
+      let best = ray.direction.y < 0 ? origin.y / -ray.direction.y : 60,
+        victim = null,
+        head = false
+      for (const hull of this.hulls) if (ray.intersectBox(hull, at)) best = min(best, at.distanceTo(origin))
+      for (const t of targets) {
+        if (t.e.hp <= 0) continue
+        const hs = ray.intersectSphere(t.skull, at)
+        if (!hs && !ray.intersectBox(t.torso, at)) continue
+        const d = at.distanceTo(origin)
+        if (d > best) continue
+        best = d
+        victim = t.e
+        head = !!hs
+      }
+      ray.at(best, at)
+      if (victim) this.hit(victim, spec.dmg * (head ? 3.25 : 1), head, at)
+      else if (best < 50) this.debris(at, false, 4)
+    }
+    this.recoil += spec.recoil * (1 - 0.42 * this.ads)
+    this.kick = 1
+    this.arms.fire()
+    this.audio.play(this.gun)
+    this.burst.position.copy(origin).addScaledVector(this.camera.getWorldDirection(vec()), 1.19)
+    this.burst.intensity = 10
+  }
+  weapons(dt) {
+    this.shot = max(0, this.shot - dt)
+    this.kick = mix(this.kick, 0, 14, dt)
+    this.burst.intensity = max(0, this.burst.intensity - 125 * dt)
+    if (this.swapping) {
+      this.swapping += dt / 0.42
+      if (this.swapping >= 0.5 && this.switchTo) {
+        this.gun = this.switchTo
+        this.switchTo = null
+        this.audio.play('rack')
+      }
+      if (this.swapping >= 1) this.swapping = 0
+      return
+    }
+    if (this.melee) {
+      const f = this.melee
+      this.melee += dt / 0.57
+      if (f < 0.43 && this.melee >= 0.43) this.strike()
+      if (this.melee >= 1) this.melee = 0
+      return
+    }
+    const spec = guns[this.gun],
+      inv = this.inventory[this.gun]
+    if (this.reload) {
+      this.reload += dt / spec.reload
+      if (this.reload >= 1) {
+        const add = min(spec.mag - inv.rounds, inv.stock)
+        inv.stock -= add
+        inv.rounds += add
+        this.reload = 0
+        this.audio.play('rack', 0, 0.6)
+      }
+      return
+    }
+    if (!this.shot && (this.input.fire || this.input.tap)) {
+      this.input.tap = false
+      if (!inv.rounds) {
+        this.audio.play('dry')
+        this.shot = 0.33
+        this.load()
+      } else {
+        inv.rounds--
+        this.shoot(spec)
+        this.shot = spec.delay
+      }
+    } else if (!inv.rounds && inv.stock && !this.shot) this.load()
+  }
   render(dt) {
     const i = this.input
     this.arms.update(dt, {
@@ -527,6 +693,8 @@ export class Game {
     if (!this.healDelay) this.health = min(this.maxHealth, this.health + dt * 13)
     this.move(dt)
     this.animateHorde(dt)
+    this.weapons(dt)
+    this.particlesStep(dt)
     this.world.update(dt, this.time, this.camera, this.audio, this.opts.quality)
     this.render(dt)
     if (this.ending) this.end(this)
