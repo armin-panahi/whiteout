@@ -203,10 +203,183 @@ export class Game {
     for (const id of ['rifle', 'pistol', 'shotgun']) this.equip(id)
     this.burst.intensity = 0
     this.arms.sinceShot = 10
+    this.begin()
     this.cameraUpdate(0)
   }
   equip(id) {
     this.inventory[id] = { rounds: guns[id].mag, stock: guns[id].reserve }
+  }
+  begin() {
+    this.wave++
+    this.count = 4 + this.wave * 3
+    this.waiting = this.count
+    this.intermission = 0
+    this.spawnTimer = 1.6
+    this.roundTimer = 2.2
+    set('round', 'موج ' + this.wave.toLocaleString('fa-IR'))
+    for (let i = 0; i < min(3 + Math.floor(this.wave / 3), 6); i++) this.spawn()
+    this.audio.play('wave', 0, 0.76)
+  }
+  spawn() {
+    let x, z
+    const order = 4 + this.wave * 3 - this.waiting
+    const fixed = this.world.starts || starts
+    if (
+      this.wave === 1 &&
+      order < fixed.length &&
+      dist({ x: fixed[order][0], z: fixed[order][1] }, this.p) > 5 &&
+      this.nav.clear(
+        { x: fixed[order][0], z: fixed[order][1] },
+        { x: fixed[order][0], z: fixed[order][1] },
+        0.35
+      )
+    ) {
+      ;[x, z] = fixed[order]
+    } else {
+      const gatesOpen = (this.world.gates || gates).filter(
+        ([x, z]) => dist({ x, z }, this.p) > 11 && this.nav.clear({ x, z }, { x, z }, 0.37)
+      )
+      const outside = gatesOpen.filter(([x, z]) => !this.enemies.some(e => dist({ x, z }, e.pos) < 1))
+      const list = outside.length ? outside : gatesOpen
+      ;[x, z] = list[Math.floor(random() * list.length)]
+    }
+    const kind =
+      this.wave >= 3 && order % 8 === 0 ? 'brute' : this.wave >= 2 && order % 3 === 1 ? 'runner' : 'walker'
+    const brute = kind === 'brute',
+      runner = kind === 'runner'
+    let e = this.pool.find(v => v.kind === kind && !v.active)
+    if (!e) {
+      e = { ...createUndead(kind, this.serial), kind }
+      e.root.traverse(m => (m.castShadow = this.opts.quality === 2))
+      e.shadow = new T.Mesh(this.shadowGeo, this.shadowMat)
+      this.pool.push(e)
+    }
+    this.serial++
+    const scale = brute ? 1.19 : runner ? 0.95 : 1 + random() * 0.048
+    e.root.scale.setScalar(scale)
+    e.root.position.set(x, 0, z)
+    Object.assign(e, {
+      pos: e.root.position,
+      active: true,
+      scale,
+      hp: (brute ? 245 : runner ? 65 : 92) * (1 + 0.135 * (this.wave - 1)),
+      speed: min(3.9, (brute ? 0.91 : runner ? 2.36 : 1.06) + random() * 0.31 + this.wave * 0.093),
+      attack: 0,
+      swung: false,
+      hit: 0,
+      phase: random() * PI * 2,
+      corpse: 0,
+      groan: random() * 3 + 0.1,
+      cool: 0,
+    })
+    e.shadow.scale.setScalar(scale)
+    e.shadow.position.set(x, 0.023, z)
+    e.root.rotation.y = Math.atan2(this.p.x - x, this.p.z - z)
+    this.scene.add(e.root, e.shadow)
+    this.enemies.push(e)
+    this.waiting--
+    e.update(0, e.phase)
+  }
+  retire(e) {
+    this.scene.remove(e.root, e.shadow)
+    e.active = false
+  }
+  pain(e, amount = e.kind === 'brute' ? 45 : e.kind === 'runner' ? 21 : 28) {
+    if (this.invincible > 0 || this.ending) return
+    this.health = max(0, this.health - Math.round(amount))
+    this.invincible = 0.54
+    this.damage = 1
+    this.healDelay = 4.5
+    this.audio.play('hurt')
+    if (!this.health) this.ending = true
+  }
+  animateHorde(dt) {
+    const p = this.p
+    for (const e of this.enemies) {
+      if (e.hp <= 0) {
+        e.corpse += dt
+        if (e.corpse > 3.1) {
+          this.retire(e)
+          continue
+        }
+        e.pos.y = -max(0, e.corpse - 2.25) * 0.95
+        e.update(dt, e.phase, 0, 0, min(1, e.corpse / 0.82))
+        continue
+      }
+      const d = dist(p, e.pos),
+        brute = e.kind === 'brute'
+      e.hit = max(0, e.hit - dt * 4.9)
+      e.cool -= dt
+      e.groan -= dt
+      const dir = this.nav.steer(e.pos, p)
+      if (e.groan < 0) {
+        e.groan = 3 + random() * 5
+        const pan = clamp(
+          ((e.pos.x - p.x) * cos(this.yaw) - (e.pos.z - p.z) * sin(this.yaw)) / max(d, 0.1),
+          -1,
+          1
+        )
+        this.audio.play(d < 3 ? 'snarl' : 'groan', pan, min(0.89, 3.8 / (d + 2)))
+      }
+      const reach = (brute ? 1.64 : 1.29) + p.y * 0.45
+      const open = this.nav.sweep(e.pos, p.x - e.pos.x, p.z - e.pos.z, 0, max(p.y, 0.1))
+      if (d < reach && open && e.cool <= 0 && !e.attack) {
+        e.attack = 0.001
+        e.swung = false
+      }
+      if (e.attack) {
+        e.attack += dt / (brute ? 1.07 : 0.86)
+        if (e.attack >= 0.56 && !e.swung) {
+          e.swung = true
+          if (d < reach + 0.38 && open) this.pain(e)
+        }
+        if (e.attack >= 1) {
+          e.attack = 0
+          e.cool = 0.39
+        }
+      }
+      const speed = (1 - e.hit * 0.64) * e.speed * (e.attack ? 0.21 : 1)
+      let vx = dir.x * speed,
+        vz = dir.z * speed
+      if (d < 0.89) {
+        vx = 0
+        vz = 0
+      }
+      for (const other of this.enemies) {
+        if (other === e || other.hp <= 0) continue
+        const gap = dist(e.pos, other.pos)
+        if (gap < 0.68) {
+          const strength = ((0.68 - gap) * 5) / max(0.01, gap)
+          vx += (e.pos.x - other.pos.x) * strength
+          vz += (e.pos.z - other.pos.z) * strength
+        }
+      }
+      const x = e.pos.x,
+        z = e.pos.z
+      this.nav.move(e.pos, vx * dt, vz * dt, 0.32)
+      const delta = hypot(e.pos.x - x, e.pos.z - z)
+      e.phase += (delta * PI * 2) / (e.kind === 'runner' ? 1.65 : 1.12)
+      const angle = d < 2.1 ? Math.atan2(p.x - x, p.z - z) : Math.atan2(dir.x, dir.z)
+      const diff = angle - e.root.rotation.y
+      e.root.rotation.y += Math.atan2(sin(diff), cos(diff)) * min(1, dt * 11)
+      e.shadow.position.set(e.pos.x, 0.023, e.pos.z)
+      e.update(dt, e.phase, e.attack, e.hit)
+    }
+    this.enemies = this.enemies.filter(e => e.active)
+    if (this.waiting && this.enemies.length < 14 && (this.spawnTimer -= dt) <= 0) {
+      this.spawn()
+      this.spawnTimer = max(0.49, 1.68 - this.wave * 0.093)
+    }
+    if (!this.count) {
+      if (!this.intermission) {
+        this.intermission = 7.5
+        this.points += 200
+        this.audio.play('pickup')
+        this.tip('پایان موج  ‌ +۲۰۰ امتیاز', 2.45)
+      }
+      this.intermission -= dt
+      if (this.intermission <= 0) this.begin()
+    }
   }
   tip(text, t = 1.5) {
     set('action', text)
@@ -353,6 +526,7 @@ export class Game {
     this.damage = max(0, this.damage - dt * 1.41)
     if (!this.healDelay) this.health = min(this.maxHealth, this.health + dt * 13)
     this.move(dt)
+    this.animateHorde(dt)
     this.world.update(dt, this.time, this.camera, this.audio, this.opts.quality)
     this.render(dt)
     if (this.ending) this.end(this)
