@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { Arms } from './arms.js'
+import { Recoil, nextShotDelay, pelletOffset } from './gunplay.js'
 import { buildWorld } from './world.js'
 import { buildHarbor } from './harbor.js'
 import { Extraction } from './extraction.js'
@@ -86,6 +87,7 @@ export class Game {
     this.input = input
     this.end = end
     this.reward = reward
+    this.recoil = new Recoil()
     this.maps = new Map()
     this.camera = new T.PerspectiveCamera(opts.angle, 1, 0.038, 135)
     this.camera.rotation.order = 'YXZ'
@@ -196,6 +198,7 @@ export class Game {
     this.healDelay = 0
     this.saved = false
     this.hitBearing = 0
+    this.recoil.reset()
     this.grenades = 0
     this.blast.intensity = 0
     this.throwTime = 0
@@ -240,7 +243,6 @@ export class Game {
       instant: 0,
       ending: false,
       grounded: true,
-      recoil: 0,
     })
     this.inventory = {}
     for (const id of ['rifle', 'pistol']) this.equip(id)
@@ -690,14 +692,17 @@ export class Game {
     const shake = this.opts.shake ? 1 : 0
     c.position.copy(this.p)
     c.position.y += 1.61 + shake * (0.032 * sin(this.phase * 2) * this.walk + 0.008 * sin(this.time * 2))
-    this.recoil = mix(this.recoil, 0, 7.5, dt)
+    this.recoil.step(dt)
     c.rotation.set(
-      this.pitch + this.recoil,
-      this.yaw,
-      shake * (0.009 * cos(this.phase) * this.walk + 0.047 * this.damage * sin(this.time * 29)),
+      this.pitch + this.recoil.lift,
+      this.yaw + shake * this.recoil.side,
+      shake *
+        (0.009 * cos(this.phase) * this.walk +
+          0.047 * this.damage * sin(this.time * 29) -
+          this.recoil.side * 0.8),
       'YXZ'
     )
-    c.fov = this.opts.angle + this.sprint * 6 - this.ads * 22
+    c.fov = this.opts.angle + this.sprint * 6 - this.ads * 22 + shake * this.recoil.lift * 22
     c.updateProjectionMatrix()
     c.updateMatrixWorld()
   }
@@ -876,13 +881,13 @@ export class Game {
     }
     const ray = new T.Ray(origin),
       at = vec()
-    for (let n = 0; n < (this.gun === 'shotgun' ? 9 : 1); n++) {
-      const angle = random() * 2 * PI,
-        r = Math.sqrt(random()) * radius
-      ray.direction
-        .set(sin(angle) * r, cos(angle) * r, -1)
-        .normalize()
-        .applyQuaternion(this.camera.quaternion)
+    const pelletCount = this.gun === 'shotgun' ? 9 : 1
+    const rotation = random() * 2 * PI
+    for (let n = 0; n < pelletCount; n++) {
+      const r = Math.sqrt(random()) * radius
+      const [x, y] =
+        pelletCount > 1 ? pelletOffset(n, rotation, radius) : [sin(rotation) * r, cos(rotation) * r]
+      ray.direction.set(x, y, -1).normalize().applyQuaternion(this.camera.quaternion)
       let best = ray.direction.y < 0 ? origin.y / -ray.direction.y : 60,
         victim = null,
         head = false
@@ -901,7 +906,7 @@ export class Game {
       if (victim) this.hit(victim, spec.dmg * (head ? 3.25 : 1), head, at, true)
       else if (best < 50) this.debris(at, false, 4)
     }
-    this.recoil += spec.recoil * (1 - 0.42 * this.ads)
+    this.recoil.fire(spec.recoil, this.ads, this.opts.shake, random() * 2 - 1)
     this.kick = 1
     this.arms.fire()
     this.audio.play(this.gun)
@@ -909,6 +914,7 @@ export class Game {
     this.burst.intensity = 10
   }
   weapons(dt) {
+    const previous = this.shot
     this.shot = max(0, this.shot - dt)
     this.kick = mix(this.kick, 0, 14, dt)
     this.burst.intensity = max(0, this.burst.intensity - 125 * dt)
@@ -951,7 +957,7 @@ export class Game {
       } else {
         inv.rounds--
         this.shoot(spec)
-        this.shot = spec.delay
+        this.shot = nextShotDelay(spec.delay, previous, dt, this.input.fire)
       }
     } else if (!inv.rounds && inv.stock && !this.shot) this.load()
   }
