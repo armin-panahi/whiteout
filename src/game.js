@@ -1053,7 +1053,7 @@ export class Game {
     }
     $('bearing').style.opacity = this.damage
     $('bearing').style.transform = 'rotate(' + (this.hitBearing + this.yaw) + 'rad)'
-    $('objective').hidden = !this.exitOpen || !!boss
+    $('objective').hidden = !this.exitOpen
     if (this.exitOpen) {
       const d = dist(this.p, { x: 0, z: -12 })
       const text =

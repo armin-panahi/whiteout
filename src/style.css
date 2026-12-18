@@ -857,6 +857,9 @@ nav button:not(.primary) {
   color: #a7fff5;
   width: min(15em, 48vw);
 }
+#enemyBar:not([hidden]) + #objective {
+  margin-top: 2.55em;
+}
 #objective div {
   justify-content: center;
   gap: 0.65em;
