@@ -328,6 +328,80 @@ export async function buildHarbor(scene) {
     halo(x, y, z + 0.32, color === light ? 0x83ceff : color, 5 + n * 0.68, 3.55)
   }
 
+  // Quay edge, mooring posts, wire mesh and cable runs.
+  const meshMap = canvas(128, (c, n) => {
+    c.strokeStyle = '#25364a'
+    c.lineWidth = 2.83
+    for (let i = -n; i <= 2 * n; i += 32) {
+      c.moveTo(i, 0)
+      c.lineTo(i - n, n)
+      c.moveTo(i, 0)
+      c.lineTo(i + n, n)
+    }
+    c.stroke()
+  })
+  meshMap.wrapS = meshMap.wrapT = T.RepeatWrapping
+  meshMap.repeat.set(3.3, 1.8)
+  const chainlink = new T.MeshBasicMaterial({
+    map: meshMap,
+    vertexColors: true,
+    side: T.DoubleSide,
+    alphaTest: 0.32,
+  })
+  for (let i = 0; i < 4; i++)
+    local(0, 0, i * half, () => {
+      box(0, 0.14, -19.45, 39, 0.32, 0.9, 0x91a3b7, wall, 3)
+      for (let j = 0; j < 10; j++) {
+        const u = -17.1 + j * 3.8
+        box(u - 0.94, 0.31, -19.02, 1.88, 0.18, 0.06, orange)
+        box(u + 0.94, 0.31, -19.02, 1.88, 0.18, 0.06, black)
+        if (i !== 0 && j !== 3 && j !== 4 && j !== 5) {
+          box(u - 1.9, 1.43, -19.17, 0.102, 2.86, 0.12, zinc)
+          batch(new T.PlaneGeometry(3.8, 2.41).translate(u, 1.49, -19.19), 0xffffff, chainlink)
+          box(u, 2.7, -19.19, 3.8, 0.062, 0.082, zinc)
+          box(u, 2.92, -19.19, 3.8, 0.033, 0.047, iron)
+        } else {
+          pipe(u - 1.9, 0.26, -19.26, u - 1.9, 1.24, -19.26, 0.092, zinc)
+          for (const y of [0.83, 1.18]) cable(u - 1.9, y, -19.26, u + 1.9, y, -19.26, 0.15, 0.029)
+          if (j % 2 === 0) {
+            pipe(u, 0.24, -19.48, u, 1.03, -19.48, 0.29, iron, plain, 12)
+            pipe(u, 0.88, -19.48, u, 1.1, -19.48, 0.36, orange, plain, 12)
+            box(u, 0.91, -19.16, 0.41, 0.068, 0.07, light, glowMat)
+          }
+        }
+      }
+      for (const dir of [-1, 1]) {
+        const x = dir * 16.5
+        box(x, 4.56, -19.05, 0.26, 9.12, 0.26, iron)
+        box(x, 8.4, -19.05, 1.62, 0.11, 0.21, zinc)
+        lamps(x, 9.12, -19.02, 5)
+        box(x, 1.42, -18.95, 0.38, 2.84, 0.32, orange)
+        for (let k = 0; k < 6; k++) box(x, 0.32 + k * 0.4, -18.95, 0.4, 0.18, 0.35, black)
+      }
+      for (let j = 0; j < 2; j++)
+        cable(-16.5, 8.43 + j * 0.34, -19.01, 16.5, 8.47 + j * 0.33, -19.04, 1.58 + j * 0.7)
+      cable(16.5, 8.43, -19.01, 18.99, 8.43, -16.5, 0.58)
+    })
+  function station(x, z, a, id, labelText, color) {
+    local(x, z, a, () => {
+      block(0, 0, 1.77, 1.04, 1.29)
+      stations.push({ x, z, id, color })
+      box(0, 0.64, 0, 1.69, 1.22, 1, 0x8a9eb0, plate)
+      box(0, 1.18, 0, 1.81, 0.27, 1.1, black)
+      for (let i of [-1, 1]) {
+        box(0.66 * i, 0.61, 0, 0.17, 1.25, 1.07, iron)
+        box(0.66 * i, 0.65, 0.56, 0.05, 0.79, 0.05, color, glowMat)
+        box(0, 1.23, 0.56 * i, 1.67, 0.056, 0.053, color, glowMat)
+        label(0, 0.63, 0.521 * i, 1.04, 0.36, labelText, color, '#09121b', i < 0 ? PI : 0)
+      }
+      halo(0, 1.39, 0.34, color, 2.35)
+    })
+  }
+  station(-3.36, 6.22, 0, 'ammo', 'AMMO', '#60f3fd')
+  station(4.42, -7.69, 0, 'power', 'POWER', '#ff9441')
+  station(10.74, 2.8, -half, 'shotgun', 'H–8', '#e5b2ff')
+  station(-10.22, -6.23, half, 'health', '+ MED +', '#5bffab')
+
   // Coloured wayfinding lights and warning markings at the cargo lanes.
   for (const s of [-1, 1]) {
     const x = 5.1 * s,
