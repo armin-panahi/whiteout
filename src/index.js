@@ -1,0 +1,310 @@
+import { Game } from './game.js'
+import { Sound } from './sound.js'
+
+const $ = id => document.getElementById(id)
+const audio = new Sound()
+const coarse = matchMedia('(pointer:coarse)').matches
+const input = {
+  keys: new Set(),
+  side: 0,
+  forward: 0,
+  dx: 0,
+  dy: 0,
+  aim: false,
+  fire: false,
+  tap: false,
+  touch: coarse,
+}
+const opts = {
+  quality: coarse ? 0 : 1,
+  sensitivity: 100,
+  gain: 70,
+  angle: 71,
+  shake: true,
+  muted: false,
+  best: 0,
+}
+try {
+  Object.assign(opts, JSON.parse(localStorage.getItem('whiteout-v1') || '{}'))
+} catch {}
+const save = () => {
+  try {
+    localStorage.setItem('whiteout-v1', JSON.stringify(opts))
+  } catch {}
+}
+let state = 'menu',
+  game = null,
+  panel = '',
+  lastTime = 0,
+  locked = false,
+  zooming = false,
+  mouseFallback = false
+const titles = {
+  pause: 'توقف بازی',
+  help: 'راهنمای بازی',
+  settings: 'تنظیمات',
+  results: 'پایان بازی',
+  error: 'اجرای بازی ممکن نیست',
+}
+const view = $('view')
+const choose = (button, icon, label) => {
+  $(button)
+    .querySelector('use')
+    .setAttribute('href', '#' + icon)
+  $(button).setAttribute('aria-label', label)
+  $(button).title = label
+}
+function volume() {
+  const off = opts.muted || opts.gain === 0
+  audio.volume(off ? 0 : opts.gain / 100)
+  choose('volume', off ? 'silent' : 'loud', off ? 'وصل صدا' : 'قطع صدا')
+}
+volume()
+$('volume').onclick = () => {
+  if (!opts.gain) {
+    opts.gain = 65
+    $('gain').value = 65
+    opts.muted = false
+  } else opts.muted = !opts.muted
+  volume()
+  save()
+}
+if (!document.fullscreenEnabled) $('full').hidden = true
+$('full').onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  } catch {}
+}
+document.addEventListener('fullscreenchange', () =>
+  document.fullscreenElement
+    ? choose('full', 'shrink', 'خروج از تمام‌صفحه')
+    : choose('full', 'expand', 'تمام‌صفحه')
+)
+for (const id of ['sensitivity', 'quality', 'gain', 'angle', 'shake']) {
+  const prop = id === 'shake' ? 'checked' : 'value'
+  $(id)[prop] = opts[id]
+  $(id).oninput = () => {
+    opts[id] = id === 'shake' ? $(id).checked : Number($(id).value)
+    if (id === 'gain') {
+      opts.muted = false
+      volume()
+    }
+    if (id === 'quality' && game?.armed) game.resize()
+    save()
+  }
+}
+function dialog(id) {
+  panel = id
+  for (const key in titles) $(key).hidden = key !== id
+  $('overlay').hidden = !id
+  $('back').hidden = ['results', 'error'].includes(id)
+  $('front').inert = !!id
+  $('heading').textContent = titles[id] || ''
+  if (id) $(id).querySelector('button,input,select')?.focus({ preventScroll: true })
+  else document.activeElement?.blur()
+  document.querySelector('.panel').scrollTop = 0
+}
+function close() {
+  if (!panel || panel === 'results') return
+  if (panel === 'pause') resume()
+  else if (panel === 'error') quit()
+  else dialog(state === 'paused' ? 'pause' : '')
+}
+for (const button of document.querySelectorAll('[data-panel]'))
+  button.onclick = () => dialog(button.dataset.panel)
+for (const button of document.querySelectorAll('.return,#back')) button.onclick = close
+for (const button of document.querySelectorAll('.quit')) button.onclick = quit
+$('overlay').onclick = e => {
+  if (e.target === $('overlay') && panel !== 'pause') close()
+}
+
+function release() {
+  input.keys.clear()
+  input.fire = input.aim = input.tap = zooming = false
+  input.dx = input.dy = input.forward = input.side = 0
+  if (document.pointerLockElement) document.exitPointerLock()
+  view.style.cursor = 'auto'
+}
+function capture() {
+  if (coarse) return
+  mouseFallback = false
+  view.style.cursor = 'none'
+  try {
+    if (!view.requestPointerLock) {
+      mouseFallback = true
+      return
+    }
+    const request = view.requestPointerLock()
+    request?.catch(() => {
+      mouseFallback = true
+    })
+  } catch {
+    mouseFallback = true
+  }
+}
+document.addEventListener('pointerlockerror', () => {
+  mouseFallback = true
+})
+document.addEventListener('pointerlockchange', () => {
+  const was = locked
+  locked = document.pointerLockElement === view
+  if (locked) mouseFallback = false
+  else if (was && state === 'playing') pause()
+  if (locked && state !== 'playing' && state !== 'loading') document.exitPointerLock()
+})
+function pause() {
+  if (state !== 'playing') return
+  state = 'paused'
+  release()
+  audio.pause(true)
+  dialog('pause')
+}
+function resume() {
+  if (state !== 'paused') return
+  state = 'playing'
+  audio.start()
+  dialog('')
+  capture()
+  lastTime = performance.now()
+}
+function finish({ wave, kills, heads }) {
+  state = 'dead'
+  release()
+  audio.play('end')
+  opts.best = Math.max(wave, opts.best)
+  save()
+  for (const [id, value] of Object.entries({ last: wave, total: kills, heads, best: opts.best }))
+    $(id).textContent = value
+  dialog('results')
+}
+function quit() {
+  state = 'menu'
+  release()
+  audio.pause(true)
+  dialog('')
+  $('front').hidden = false
+  $('hud').hidden = true
+}
+async function start() {
+  if (state === 'loading') return
+  state = 'loading'
+  dialog('')
+  $('hud').hidden = true
+  $('loading').hidden = false
+  capture()
+  try {
+    audio.start()
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    if (!game?.armed) {
+      game = new Game(audio, opts, input, finish)
+      await game.prepare()
+    }
+    await game.selectArena('alpine')
+    game.reset()
+    game.tick(0)
+    $('front').hidden = true
+    $('hud').hidden = false
+    state = 'playing'
+    lastTime = performance.now()
+    if (document.hidden || !document.hasFocus() || (!coarse && !locked && !mouseFallback)) pause()
+  } catch (error) {
+    console.error(error)
+    quit()
+    dialog('error')
+  } finally {
+    $('loading').hidden = true
+  }
+}
+$('start').onclick = () => start()
+$('restart').onclick = () => start()
+$('resume').onclick = resume
+window.addEventListener('blur', pause)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pause()
+})
+window.addEventListener('contextmenu', e => e.preventDefault())
+window.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.altKey || e.metaKey) return
+  if (e.code === 'Escape') {
+    if (e.repeat) return
+    if (state === 'playing') pause()
+    else if (panel !== 'pause') close()
+    return
+  }
+  if (e.code === 'KeyP' && !e.repeat) {
+    if (state === 'playing') pause()
+    else if (panel === 'pause') resume()
+    return
+  }
+  if (state !== 'playing') {
+    if (state === 'menu' && !panel && e.code === 'Enter' && document.activeElement === document.body) start()
+    return
+  }
+  e.preventDefault()
+  input.keys.add(e.code)
+  if (!e.repeat) game.action(e.code)
+})
+window.addEventListener('keyup', e => input.keys.delete(e.code))
+window.addEventListener('mousemove', e => {
+  if (state === 'playing' && (locked || mouseFallback) && !coarse) {
+    input.dx += e.movementX
+    input.dy += e.movementY
+  }
+})
+view.addEventListener('mousedown', e => {
+  if (state !== 'playing' || coarse) return
+  if (!locked) capture()
+  if (e.button === 0) input.fire = input.tap = true
+  if (e.button === 2) input.aim = true
+})
+window.addEventListener('mouseup', e => {
+  if (e.button === 0) input.fire = false
+  if (e.button === 2) input.aim = false
+})
+view.addEventListener('wheel', e => {
+  if (state === 'playing') game.action('KeyQ')
+})
+const wind = $('wind'),
+  ctx = wind.getContext('2d')
+const reducedMotion = matchMedia('(prefers-reduced-motion:reduce)').matches
+const dust = Array.from({ length: 104 }, (_, n) => ({
+  x: Math.random(),
+  y: Math.random(),
+  s: Math.random(),
+  ember: n % 6 === 0,
+}))
+function resize() {
+  wind.width = innerWidth
+  wind.height = innerHeight
+  if (game?.armed) game.resize()
+}
+window.addEventListener('resize', resize)
+resize()
+function atmosphere(dt) {
+  const w = wind.width,
+    h = wind.height
+  ctx.clearRect(0, 0, w, h)
+  for (const p of dust) {
+    const l = 1 + p.s * 2
+    p.x = (p.x + dt * l * 0.035) % 1
+    p.y = (1 + p.y + dt * l * (p.ember ? -0.036 : 0.048)) % 1
+    const x = p.x * w,
+      y = p.y * h
+    ctx.strokeStyle = p.ember ? '#ff602b' : '#daedf7'
+    ctx.lineWidth = p.ember ? 1.8 : 1.04
+    ctx.globalAlpha = (p.ember ? 0.7 : 0.33) * p.s
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+    ctx.lineTo(x + l * (p.ember ? 1.2 : 1.8), y + l * (p.ember ? -1 : 1.8))
+    ctx.stroke()
+  }
+}
+function frame(now) {
+  const dt = Math.max(0, Math.min(0.083, (now - lastTime) / 1000))
+  lastTime = now
+  if (state === 'playing') game.tick(dt)
+  else if (state === 'menu' && !reducedMotion && !panel) atmosphere(dt)
+  requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
