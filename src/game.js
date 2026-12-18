@@ -744,8 +744,14 @@ export class Game {
     const dead = (e.hp -= this.instant > 0 && !boss ? 1e6 : amount * (1 + this.power * 0.48)) <= 0
     if (bullet && !boss && this.perks.has('frost')) e.slow = 2
     this.debris(point, true, dead ? 22 : 8)
-    this.markerTimer = dead ? 0.27 : 0.16
-    $('marker').style.color = dead ? '#ff3e21' : '#fff'
+    // Keep the strongest confirmation when a single shell strikes a crowd.
+    const rank = (dead ? 2 : 0) + (head ? 1 : 0)
+    if (this.markerTime !== this.time || rank > this.markerRank) {
+      this.markerTime = this.time
+      this.markerRank = rank
+      this.markerTimer = dead ? 0.27 : 0.16
+      $('marker').dataset.type = ['hit', 'critical', 'kill', 'headshot'][rank]
+    }
     if (dead) this.audio.play(head ? 'head' : 'death', 0, bullet ? 0.63 : 1)
     else if (!bullet) this.audio.play('hit', 0, 0.75)
     e.hit = 1
@@ -859,13 +865,17 @@ export class Game {
     }
     this.grenade.rotation.x += dt * 13
   }
-  // Segment tests stop at cover. Head position follows the animated neck joint.
-  shoot(spec) {
-    const origin = this.camera.position
-    const radius =
+  spread(spec) {
+    return (
       spec.spread *
       (this.gun === 'shotgun' ? 1 - 0.23 * this.ads : 1 - 0.89 * this.ads) *
       (1 + this.walk * 0.53 + this.kick * 0.83)
+    )
+  }
+  // Segment tests stop at cover. Head position follows the animated neck joint.
+  shoot(spec) {
+    const origin = this.camera.position
+    const radius = this.spread(spec)
     const targets = []
     for (const e of this.enemies) {
       if (e.hp <= 0) continue
@@ -1119,11 +1129,16 @@ export class Game {
     )
     $('cross').style.opacity =
       this.reload || this.melee || this.swapping || this.ads > 0.59 ? 0 : 1 - this.ads
-    $('cross').style.setProperty(
-      '--gap',
-      (this.gun === 'shotgun' ? 1 : 0.37) + 0.46 * this.walk + 0.55 * this.kick + 'em'
-    )
+    const focalLength = innerHeight / (2 * Math.tan((this.camera.fov * PI) / 360))
+    const gap = max(4, focalLength * this.spread(guns[this.gun]))
+    $('cross').style.setProperty('--gap', gap + 'px')
+    $('reloadRing').hidden = !this.reload
+    if (this.reload) $('reloadRing').style.setProperty('--progress', this.reload + 'turn')
     $('marker').style.opacity = clamp(this.markerTimer * 11)
+    if (this.markerTimer) {
+      const age = this.time - this.markerTime
+      $('marker').style.setProperty('--gap', 0.46 + 0.49 * Math.exp(-age * 34) + 'em')
+    }
     $('round').style.opacity = clamp(this.roundTimer * 2.7)
     $('bonus').style.opacity = clamp(this.scoreTimer * 2.5)
     $('bonus').style.top = 43 + this.scoreTimer * 4 + '%'

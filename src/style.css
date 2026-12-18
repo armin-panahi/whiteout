@@ -515,7 +515,38 @@ i:nth-child(4) {
 }
 #marker i {
   height: 0.54em;
+  width: 2px;
+  box-shadow: 0 0 2px #091015, 0 0 0.22em #071019;
+}
+#marker[data-type="kill"] {
+  color: #ff4929;
+}
+#marker[data-type="critical"],
+#marker[data-type="headshot"] {
+  color: #ffd070;
+}
+#marker[data-type="kill"] i,
+#marker[data-type="headshot"] i {
   width: 3px;
+  height: 0.64em;
+}
+#marker[data-type="headshot"] i::after {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 0.22em;
+  margin-top: 0.81em;
+  background: #ff5535;
+}
+#reloadRing {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2.45em;
+  height: 2.45em;
+  transform: translate(-50%, -50%);
+  background: conic-gradient(#f5fcff var(--progress), #07121899 0);
+  mask: radial-gradient(closest-side, transparent 82%, #000 85% 96%, transparent);
 }
 #round {
   top: 23%;
