@@ -1150,11 +1150,11 @@ export class Game {
     this.arms.render(this.renderer)
   }
   tick(dt) {
-    this.time += dt
     if (this.escaped) {
       this.depart(dt)
       return
     }
+    this.time += dt
     for (const key of [
       'instant',
       'invincible',
@@ -1184,15 +1184,15 @@ export class Game {
     if (!this.exitTime) {
       this.audio.play('victory')
       this.fx.reset()
-      checkpoint(this.arena, null)
       $('hud').hidden = true
     }
     this.exitTime += dt
     this.audio.rotor(max(0, 0.68 - this.exitTime * 0.14))
-    this.extraction.update(dt, 1, this.time, true, true)
+    const sceneTime = this.time + this.exitTime
+    this.extraction.update(dt, 1, sceneTime, true, true)
     this.camera.position.set(-1.3, 1.67 + this.exitTime * 0.86, 3.8 + this.exitTime * 1.95)
     this.camera.lookAt(this.extraction.craft.airframe.position)
-    this.world.update(dt, this.time, this.camera, this.audio, this.opts.quality)
+    this.world.update(dt, sceneTime, this.camera, this.audio, this.opts.quality)
     this.renderer.clear()
     this.renderer.render(this.scene, this.camera)
     if (this.exitTime > 4.8) this.end(this)

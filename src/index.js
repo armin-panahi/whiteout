@@ -257,7 +257,6 @@ function finish({ wave, kills, heads, arena, escaped, time }) {
   release()
   audio.rotor(0)
   if (!escaped) audio.play('end')
-  checkpoint(arena, null)
   titles.results = escaped ? 'نجات موفق' : 'پایان بازی'
   $('restart').textContent = escaped ? 'بازی تازه' : 'تلاش دوباره'
   $('summary').textContent =
@@ -265,6 +264,7 @@ function finish({ wave, kills, heads, arena, escaped, time }) {
   opts.best = Math.max(wave, opts.best)
   opts.records[arena] = Math.max(wave, opts.records[arena] || 0)
   save()
+  checkpoint(arena, null)
   for (const [id, value] of Object.entries({ last: wave, total: kills, heads, best: opts.records[arena] }))
     $(id).textContent = value
   dialog('results')
