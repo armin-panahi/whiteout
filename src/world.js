@@ -215,6 +215,145 @@ export async function buildWorld(scene) {
     g.computeVertexNormals()
     batch(g.scale(w, h, d).translate(x, -0.06, z), 0xdeebf7, frost)
   }
+  // Fire escape rails, service walkways and strobe beacons
+  function rails(x, y, z, w) {
+    for (let i = 0; i <= Math.ceil(w / 1.6); i++)
+      box(x - w / 2 + (w * i) / Math.ceil(w / 1.6), y + 0.51, z, 0.06, 1.02, 0.06, dark)
+    for (let h of [0.46, 1]) box(x, y + h, z, w, 0.055, 0.055, steel)
+  }
+  function beacon(x, y, z) {
+    pipe(x, y, z, x, y + 0.2, z, 0.135, carbon)
+    pipe(x, y + 0.2, z, x, y + 0.48, z, 0.106, 0xff361b, emissive)
+    glow(x, y + 0.42, z, 0xff270e, 2.85, true)
+  }
+  function tower(x, z, a) {
+    local(x, z, a, () => {
+      for (let side = 0; side < 4; side++)
+        local(0, 0, side * half, () => {
+          box(-1.6, 4.6, 1.6, 0.24, 9.2, 0.24, dark)
+          for (let l of [0, 4]) {
+            pipe(-1.6, l, 1.6, 1.6, l + 4, 1.6, 0.107, steel)
+            pipe(1.6, l, 1.6, -1.6, l + 4, 1.6, 0.107, steel)
+            box(0, l + 4, 1.6, 3.2, 0.19, 0.28, dark)
+          }
+          rails(0, 8.52, 2.57, 5.15)
+          for (let i = -2; i <= 2; i++) box(0.83 * i, 10.05, 1.73, 0.085, 1.65, 0.085, carbon)
+        })
+      box(0, 8.34, 0, 5.3, 0.38, 5.3, dark)
+      box(0, 9, 0, 3.58, 1.2, 3.58, 0xb7c4c6, plate)
+      box(0, 10.1, 0, 3.46, 1.21, 3.46, 0xffcd89, emissive)
+      box(0, 10.81, 0, 4.2, 0.24, 4.2, dark)
+      box(0, 10.99, 0, 4.24, 0.15, 4.24, ice, frost)
+      pipe(1.41, 11, 0, 1.41, 14.4, 0, 0.05, carbon)
+      beacon(1.41, 14.4, 0)
+      box(0, 10.98, 2.14, 2.84, 0.53, 0.26, carbon)
+      for (let i = -2; i <= 2; i++) box(i * 0.54, 10.98, 2.29, 0.43, 0.35, 0.035, 0xf5ffff, emissive)
+      glow(0, 11, 2.48, 0xb9edff, 6)
+    })
+  }
+  function building(x, z, a, w, d, h, id, title, accent) {
+    local(x, z, a, () => {
+      const f = d / 2
+      block(0, 0, w, d, h)
+      box(0, h / 2, 0, w, h, d, 0xc0c7ca, wall, 0, 3)
+      box(0, h * 0.53, 0, w + 0.12, 0.63, d + 0.1, accent)
+      box(0, h - 1.42, 0, w + 0.17, 1.7, d + 0.16, 0xfcffff, plate, 0, 2.6)
+      box(0, h - 0.19, 0, w + 0.41, 0.29, d + 0.42, dark)
+      box(0, h, 0, w + 0.53, 0.15, d + 0.56, ice, frost, 0, 3)
+      box(0, 0.37, 0, w + 0.16, 0.74, d + 0.16, 0x6a7283, wall, 0, 2)
+      const n = Math.floor(w / 1.15)
+      for (let i = 1; i < n; i++) {
+        let u = -w / 2 + (i * w) / n
+        box(u, h - 1.4, f + 0.1, 1.04, 1.02, 0.08, carbon)
+        box(u, h - 1.4, f + 0.15, 0.93, 0.91, 0.04, rand() > 0.43 ? 0xffcd8d : 0x344354, emissive)
+        box(u, h - 1.4, f + 0.19, 0.036, 0.99, 0.05, dark)
+      }
+      for (let j of [-1, 1]) {
+        box(j * (w * 0.5 - 0.25), h * 0.5, f + 0.14, 0.45, h, 0.45, dark)
+        box(j * (w * 0.5 - 0.25), h * 0.52, f + 0.38, 0.21, h * 0.68, 0.03, accent)
+        for (let i = 0; i < 3; i++) {
+          const px = j * (w * 0.5 + 0.15),
+            py = h * 0.59 + i * 0.29
+          pipe(px, py, -f, px, py, f, 0.119, steel)
+          for (let k = -f + 0.5; k < f; k += 1.4) pipe(px, py, k - 0.06, px, py, k + 0.06, 0.14, carbon)
+        }
+      }
+      const gx = -w * 0.11
+      box(gx, 1.94, f + 0.12, 4.96, 3.88, 0.27, carbon)
+      box(gx, 1.74, f + 0.281, 4.38, 3.5, 0.1, 0x99a9b5, plate, 0, 2)
+      for (let i = 0; i < 13; i++) box(gx, 0.15 + i * 0.263, f + 0.348, 4.41, 0.039, 0.037, carbon)
+      for (let j of [-1, 1]) {
+        box(gx + 2.35 * j, 1.04, f + 0.27, 0.22, 2.08, 0.24, 0xf9a943)
+        for (let i = 0; i < 6; i++) box(gx + 2.35 * j, 0.16 + i * 0.35, f + 0.41, 0.22, 0.15, 0.035, carbon)
+      }
+      box(gx, 4.04, f + 0.6, 5.5, 0.17, 1.35, dark)
+      box(gx, 3.84, f + 0.57, 3.3, 0.12, 0.17, 0xccfaff, emissive)
+      glow(gx, 3.82, f + 0.7, 0x8ddcff, 2.6).scale.x = 5
+      sign(gx, 4.62, f + 0.22, 5.2, 0.75, title, '#f1f7fc', '#152433')
+      const ux = w * 0.5 - 1.68
+      box(ux, 2.51, f + 0.102, 2.46, 5.02, 0.12, accent)
+      sign(ux, 3.12, f + 0.19, 2.02, 2.29, id)
+      sign(ux, 1.72, f + 0.2, 1.99, 0.31, 'SECTOR')
+      rails(0, h + 0.1, f - 0.23, w)
+      box(-1.7, h + 0.94, -0.6, 4.5, 1.8, 3.6, 0xcfd4d9, plate, 0, 2)
+      for (let i = 0; i < 7; i++) box(-1.7, h + 0.35 + 0.17 * i, 1.24, 3.5, 0.078, 0.09, carbon)
+      pipe(1, h, 0, 1, h + 3.41, 0, 0.064, dark)
+      beacon(1, h + 3.41, 0)
+      bank(ux, f + 0.14, 1.72, 0.5, 0.75)
+    })
+  }
+  building(16.7, -8, -half, 13, 5.7, 8.18, '07', 'QUARANTINE', 0xb5261d)
+  building(-16, 1.5, half, 11, 6, 7.53, '02', 'RELAY STATION', 0x1f5474)
+  building(8.7, 16.9, PI, 12, 4.6, 8.43, '04', 'RESEARCH', 0xb7271a)
+  building(-13.5, -18.7, 0, 11, 4.8, 8.34, '03', 'POWER GRID', 0xa42919)
+  tower(8.36, -21.5, -0.4)
+  tower(-16, 22, 2.2)
+  tower(24, 7, -half)
+  // Outer concrete retaining wall, fence and razor wire
+  const fence = canvas(128, 128, c => {
+    c.lineWidth = 3.5
+    c.strokeStyle = '#1c2936'
+    for (let i = -128; i <= 256; i += 32) {
+      c.moveTo(i, 0)
+      c.lineTo(i + 128, 128)
+      c.moveTo(i, 0)
+      c.lineTo(i - 128, 128)
+    }
+    c.stroke()
+  })
+  fence.wrapS = fence.wrapT = T.RepeatWrapping
+  fence.repeat.set(28, 1.25)
+  const fenceMat = new T.MeshBasicMaterial({ map: fence, alphaTest: 0.32, side: T.DoubleSide })
+  for (let i = 0; i < 4; i++)
+    local(0, 0, i * half, () => {
+      box(0, 0.88, -19.35, 39, 1.76, 0.7, 0xaab4c1, wall, 0, 2)
+      box(0, 1.79, -19.35, 39, 0.1, 0.76, ice, frost, 0, 3)
+      const mesh = new T.Mesh(new T.PlaneGeometry(39, 1.6), fenceMat)
+      mesh.position.set(0, 2.61, -19.33)
+      mesh.applyMatrix4(transform)
+      scene.add(mesh)
+      for (let j = -19; j <= 19; j += 3.8) {
+        box(j, 1.79, -19.18, 0.096, 3.58, 0.11, dark)
+        pipe(j, 3.44, -19.18, j, 3.89, -18.82, 0.047, dark)
+        bank(j, -19, 1.4 + rand(), 0.1 + rand() * 0.45, rand() + 0.48)
+      }
+      for (let h of [3.36, 3.7, 3.87])
+        pipe(-19.4, h, -19 + (h - 3.63), 19.4, h, -19 + (h - 3.63), 0.023, carbon)
+      box(0, 1.82, -19, 5.7, 3.64, 0.18, 0xc4d2da, plate, 0, 2)
+      for (let j of [-1, 1]) {
+        box(j * 2.88, 2.06, -18.89, 0.32, 4.12, 0.33, dark)
+        beacon(j * 2.88, 4.13, -18.89)
+      }
+      box(0, 3.87, -18.91, 6, 0.45, 0.37, carbon)
+      sign(0, 3.86, -18.68, 4.5, 0.38, '//   LOCKDOWN   //', '#ffad69')
+      sign(0, 1.98, -18.89, 2.42, 1.48, '0' + (i + 1), '#d0d6d3')
+      for (let j = 0; j < 3; j++) cable(-18, 8 + j * 0.23, -12, 18, 9 + j * 0.31, -11, 2.3 + j * 0.33, 0.039)
+      for (let x of [-18, 18]) {
+        pipe(x, 0, -12, x, 9.8, -12, 0.132, dark)
+        box(x, 8.96, -12, 1.6, 0.11, 0.21, dark)
+      }
+    })
+
   // Ground graphics and baked contact occlusion
   road.repeat.set(7, 7)
   const floor = new T.Mesh(
