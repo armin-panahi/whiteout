@@ -456,3 +456,142 @@ function sidearm(group, mats) {
   stencil(mesh, 'P15', -2.13, 0.15, -5.72, 5.03)
   return mesh
 }
+
+function watch(parent, mats) {
+  const rim = new Part(mats.metal),
+    dial = new Part(mats.light)
+  const mount = new T.Group()
+  mount.position.set(-7.12, -4.32, 11.86)
+  mount.rotation.set(-0.84, 0.14, 0.12)
+  parent.add(mount)
+  rim.box(black, 0, 0, -0.96, 5.2, 7.44, 1.77, 0.57)
+  rim.box(rubber, 0, 0, -0.21, 5.04, 6.51, 0.94, 0.34)
+  rim.cyl(steel, 0, 0, 0.24, 2.97, 0.94, 'z', 24)
+  rim.cyl(black, 0, 0, 0.7, 2.87, 0.36, 'z', 24)
+  rim.cyl(grey, 0, 0, 0.89, 2.47, 0.17, 'z', 32)
+  rim.cyl(0x0a1626, 0, 0, 0.99, 2.36, 0.16, 'z', 32)
+  for (let i = 0; i < 24; i++) {
+    const a = (TAU * i) / 24
+    rim.box(i < 4 ? red : silver, 2.69 * sin(a), 2.69 * cos(a), 0.9, 0.12, 0.19, 0.04, 0, 0, 0, -a)
+    if (i % 2 === 0)
+      dial.box(i % 6 === 0 ? cyan : silver, 2.01 * sin(a), 2.01 * cos(a), 1.08, 0.12, 0.35, 0.08, 0, 0, 0, -a)
+  }
+  rim.cyl(rubber, 2.96, 0, 0.22, 0.46, 0.54, 'x', 10)
+  dial.box(ivory, -0.59, 0.42, 1.13, 0.21, 1.62, 0.07, 0, 0, 0, 0.96)
+  dial.box(ivory, 0.34, 0.81, 1.19, 0.13, 1.82, 0.07, 0, 0, 0, -0.4)
+  rim.cyl(silver, 0, 0, 1.3, 0.19, 0.07)
+  rim.build(mount)
+  dial.build(mount)
+  const second = new Part(mats.light)
+  second.box(red, 0, 0.74, 1.26, 0.084, 2.16, 0.07, 0)
+  return second.build(mount)
+}
+
+function supportHand(mats) {
+  const group = new T.Group(),
+    p = new Part(mats.cloth)
+  const fabric = 0x343b43,
+    seams = 0x1d2126,
+    leather = 0x262727,
+    trim = 0x4e5053
+  p.pad(leather, -2.36, -4.77, -0.23, 3.54, 2.36, 5.06, 0.08, 0, 0.45)
+  p.pad(seams, -4.22, -3.96, -0.27, 1.84, 2.64, 4.27, 0.09, 0, 0.25)
+  // Index to pinky wrapped under the fore-end, with individual joints and pads.
+  for (let i = 0; i < 4; i++) {
+    const z = -3.13 + i * 2.08,
+      y = -0.16 * (i - 1) ** 2,
+      r = 1.09 - 0.048 * i
+    p.join(leather, [-2.81, y - 4.88, z], [1.12, y - 4.75, z - 0.14], r, r * 0.94)
+    p.pad(seams, 1.1, y - 4.63, z - 0.14, r, r, r)
+    p.join(leather, [1.15, y - 4.72, z - 0.14], [3.14, y - 3.74, z - 0.29], r * 0.95, r * 0.91)
+    p.pad(leather, 3.12, y - 3.71, z - 0.29, r, r, r)
+    p.join(seams, [3.17, y - 3.71, z - 0.29], [3.49, y - 2.2, z - 0.38], r * 0.87, r * 0.84)
+    p.pad(leather, 3.47, y - 2.03, z - 0.37, r * 0.81, r, r * 0.79)
+  }
+  // Opposing thumb resting on the near side of the shroud.
+  p.pad(fabric, -4.76, -2.19, 1.84, 1.7, 2.42, 2.12, -0.29)
+  p.join(leather, [-4.67, -2.11, 1.59], [-4.57, -0.91, -2.74], 1.61, 1.34)
+  p.pad(seams, -4.57, -0.91, -2.71, 1.35, 1.36, 1.47, 0.4)
+  p.join(fabric, [-4.57, -0.92, -2.74], [-4.36, -0.57, -5.11], 1.31, 1.13)
+  p.pad(leather, -4.36, -0.57, -5.07, 1.13, 1.13, 1.24, 0.2)
+  p.box(seams, -4.46, 0.34, -4.54, 1.61, 0.38, 1.96, 0.17, 0.12)
+  p.box(trim, -5.61, -0.58, -0.38, 0.67, 0.91, 2.66, 0.25, 0.24)
+  p.box(seams, -5.68, -3.38, -0.11, 1.05, 3.51, 5.93, 0.44, 0.12, 0.02, -0.26)
+  for (let i = 0; i < 4; i++)
+    p.box(fabric, -6.18, -3.32, -2 + i * 1.3, 0.46, 2.52, 0.88, 0.2, 0.1, 0.02, -0.29)
+  p.box(rubber, -5.21, -1.7, 2.91, 2.27, 1.39, 1.89, 0.44, -0.13)
+  // Sleeve built up in bands along the forearm, tapering toward the glove.
+  const at = t => [-4.16 - 0.37 * t, -5.05 - 0.43 * t, 2.69 + t]
+  const band = (c, a, b, r1, r2) => p.join(c, at(a), at(b), r1, r2, 18)
+  band(leather, 0, 5, 3.17, 3.69)
+  band(seams, 2.3, 4.8, 3.64, 3.87)
+  band(trim, 4.43, 4.71, 3.96, 3.96)
+  band(fabric, 4.69, 13.2, 3.69, 4.62)
+  band(black, 6.4, 11.2, 4.24, 4.68)
+  band(rubber, 7.1, 10.6, 4.47, 4.81)
+  for (let i = 0; i < 3; i++) band(seams, 7.26 + i, 7.59 + i, 4.61 + i * 0.12, 4.66 + i * 0.12)
+  band(seams, 11.43, 15.61, 5.18, 5.62)
+  band(red, 11.59, 12.41, 5.32, 5.49)
+  band(rubber, 12.46, 12.72, 5.51, 5.57)
+  band(fabric, 12.77, 14.96, 5.62, 5.46)
+  band(0x2d3742, 14.78, 36, 5.92, 7.44)
+  p.join(0x2b313a, at(34), [-19, -45, 72], 7.28, 8.96)
+  for (let i = 0; i < 8; i++) {
+    const t = 15 + i * 2.23,
+      r = 6.18 + i * 0.2
+    band(i % 2 === 0 ? fabric : 0x293443, t, t + 1.58, r - 0.38, r + 0.32)
+    band(0x29313e, t + 1.58, t + 2.35, r + 0.32, r - 0.34)
+  }
+  p.box(black, -12.66, -7.94, 20.36, 5.12, 1.86, 8.35, 0.72, 0.48, -0.4, 0.11)
+  for (let i = 0; i < 5; i++)
+    p.box(
+      fabric,
+      -11.24 - 0.48 * i,
+      -5.69 - 0.61 * i,
+      18.42 + i * 1.31,
+      4.56,
+      0.62,
+      0.92,
+      0.19,
+      0.47,
+      -0.39,
+      0.11
+    )
+  p.build(group)
+  group.secondHand = watch(group, mats)
+  return group
+}
+
+function triggerHand(group, mats, pistol) {
+  const p = new Part(mats.cloth)
+  const c = 0x252a30,
+    trim = 0x343c47,
+    z = pistol ? 3.26 : 6.31
+  p.pad(c, 3.05, -9.41, z, 2.53, 4.63, 3.88, -0.08)
+  p.pad(black, 3.26, -9.26, z + 1.47, 2.71, 4.21, 2.81, -0.19)
+  for (let i = 0; i < 3; i++) {
+    const y = -9.16 - i * 1.86
+    p.join(trim, [2.55, y, z - 0.89], [1.21, y, z - 3.25], 1.28, 1.12)
+    p.pad(c, 1.21, y, z - 3.25, 1.15, 1.08, 1.17)
+    p.join(c, [1.24, y, z - 3.25], [-1.88, y, z - 3.25], 1.06, 1.03)
+    p.pad(black, -1.88, y, z - 3.25, 1.06, 1.02, 1.04)
+    p.join(c, [-1.88, y, z - 3.25], [-2.21, y, z - 1.11], 1.03, 0.96)
+    p.pad(trim, -2.21, y, z - 1.11, 0.96, 0.96, 1.06)
+    p.box(trim, 5.37, y + 0.52, z, 0.9, 1.38, 3.39, 0.38)
+  }
+  p.join(trim, [3.81, -6.48, z], [2.46, -5.91, z - 4.13], 1.29, 1.14)
+  p.join(c, [2.46, -5.91, z - 4.13], [-0.47, -5.97, z - 5.77], 1.14, 0.91)
+  p.pad(c, -0.47, -5.97, z - 5.77, 0.96, 0.92, 0.96)
+  p.pad(c, 0.92, -7.95, z + 3.77, 2.77, 3.54, 1.87, 0.14)
+  p.join(c, [1.26, -6.76, z + 3.46], [-2.73, -5.39, z + 2.47], 1.63, 1.61)
+  p.pad(c, -2.73, -5.39, z + 2.47, 1.64, 1.63, 1.68)
+  p.join(trim, [-2.73, -5.39, z + 2.47], [-3.04, -4.94, z - 2.31], 1.58, 1.32)
+  p.pad(c, -3.04, -4.94, z - 2.31, 1.28, 1.24, 1.48)
+  p.box(black, -4.32, -5.22, z + 0.87, 0.38, 1.66, 2.36, 0.18, 0.11)
+  for (let i = 0; i < 3; i++) p.box(trim, -4.57, -5.22, z + 0.23 + 0.59 * i, 0.16, 1.33, 0.24, 0.055, 0.11)
+  p.join(c, [2.11, -9.94, z + 1.96], [6.58, -13.58, z + 8], 3.48, 4.26)
+  p.join(black, [5.17, -12.69, z + 6.46], [7.12, -14.23, z + 9.42], 4.33, 4.51)
+  p.join(red, [6.71, -13.92, z + 8.81], [7.38, -14.52, z + 9.94], 4.53, 4.71)
+  p.join(trim, [7.34, -14.52, z + 9.94], [22.29, -22.33, z + 28.54], 5.16, 7.65)
+  p.build(group)
+}
