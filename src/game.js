@@ -5,6 +5,7 @@ import { buildWorld } from './world.js'
 import { buildHarbor } from './harbor.js'
 import { Extraction } from './extraction.js'
 import { CombatFX, slamRange } from './combat-fx.js'
+import { ShotFX } from './shot-fx.js'
 import { perks, choices, fa, snapshot, checkpoint } from './progression.js'
 import { Navigation } from './nav.js'
 import { prepareUndead, createUndead } from './undead.js'
@@ -147,7 +148,8 @@ export class Game {
       )
       const extraction = new Extraction(scene, world.shine)
       const fx = new CombatFX(scene)
-      this.maps.set(arena, { arena, world, scene, nav, hulls, extraction, fx })
+      const impacts = new ShotFX(scene, world.shine)
+      this.maps.set(arena, { arena, world, scene, nav, hulls, extraction, fx, impacts })
     }
     this.clearActors()
     Object.assign(this, this.maps.get(arena))
@@ -185,6 +187,7 @@ export class Game {
   reset(saved = null) {
     this.clearActors()
     this.fx.reset()
+    this.impacts.reset()
     this.extraction.reset()
     this.perks = new Set()
     this.boss = null
@@ -884,7 +887,8 @@ export class Game {
       at = vec()
     const pelletCount = this.gun === 'shotgun' ? 9 : 1
     const rotation = random() * 2 * PI
-    let connected = false, critical = false
+    let connected = false,
+      critical = false
     for (let n = 0; n < pelletCount; n++) {
       const r = Math.sqrt(random()) * radius
       const [x, y] =
@@ -910,7 +914,10 @@ export class Game {
         critical ||= head
         victim.react(head, ray.direction)
         this.hit(victim, spec.dmg * (head ? 3.25 : 1), head, at, true)
-      } else if (best < 50) this.debris(at, false, 4)
+      } else {
+        const surface = this.world.surfaces.cast(ray)
+        if (surface) this.impacts.impact(surface, pelletCount > 1 || this.opts.quality === 0)
+      }
     }
     this.recoil.fire(spec.recoil, this.ads, this.opts.shake, random() * 2 - 1)
     this.kick = 1
@@ -1186,6 +1193,7 @@ export class Game {
     this.move(dt)
     this.animateHorde(dt)
     this.weapons(dt)
+    this.impacts.step(dt)
     this.ordnance(dt)
     this.supplies(dt)
     this.particlesStep(dt)
@@ -1200,6 +1208,7 @@ export class Game {
     if (!this.exitTime) {
       this.audio.play('victory')
       this.fx.reset()
+      this.impacts.reset()
       $('hud').hidden = true
     }
     this.exitTime += dt
