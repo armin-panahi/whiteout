@@ -1,5 +1,27 @@
+// Between-wave rewards persist for a single run. On disk we only store data,
+// never renderer objects, input state or the live enemy simulation.
 export const arenas = { alpine: 'پایگاه برفی', harbor: 'بندر طوفانی' }
+export const perks = {
+  surge: ['صاعقه', 'هر چهارمین اصابت، به دو زامبی نزدیک هم آسیب می‌زند.', 'volt', '#79ddff'],
+  drain: ['خون تازه', 'هر کشتار ۶ واحد از جانت را برمی‌گرداند.', 'drop', '#ff745f'],
+  quick: ['دست سریع', 'زمان تعویض خشاب و سلاح ۳۵٪ کمتر می‌شود.', 'fast', '#fdd682'],
+  armor: ['زره سبک', 'هر ضربه ۲۵٪ آسیب کمتری می‌زند.', 'shield', '#94bdff'],
+  marksman: ['تیر دقیق', 'با هر هدشاتِ مرگبار، دو فشنگ به خشاب برمی‌گردد.', 'aim', '#b9f1a4'],
+  stride: ['گام بلند', 'سرعت حرکت ۱۸٪ و ارتفاع پرش ۲۵٪ بیشتر می‌شود.', 'shoe', '#ffce78'],
+  frost: ['سرمازدگی', 'اصابت گلوله، زامبی‌های عادی را دو ثانیه کند می‌کند.', 'ice', '#88eff5'],
+  revive: ['فرصت دوم', 'یک بار پس از ضربهٔ مرگبار، با جان کامل برمی‌گردی.', 'heart', '#ff8972'],
+  impact: ['موج انفجار', 'شعاع و قدرت انفجار نارنجک‌ها ۳۰٪ بیشتر می‌شود.', 'frag', '#fea574'],
+}
 export const fa = n => n.toLocaleString('fa-IR')
+export function choices(owned, wave) {
+  const pool = Object.keys(perks).filter(key => !owned.has(key))
+  if (wave === 1) return pool.slice(0, 3)
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[pool[i], pool[j]] = [pool[j], pool[i]]
+  }
+  return pool.slice(0, 3)
+}
 export function snapshot(game) {
   const { wave, points, maxHealth, kills, heads, power, gun, grenades, inventory, time } = game
   return {
