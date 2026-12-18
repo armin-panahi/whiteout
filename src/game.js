@@ -182,6 +182,7 @@ export class Game {
     this.clearActors()
     this.fx.reset()
     this.perks = new Set()
+    this.boss = null
     this.pickDue = false
     this.usedRevive = false
     this.arcHits = 0
@@ -258,20 +259,25 @@ export class Game {
     this.wave++
     if (!continuing) this.grenades = min(4, this.grenades + 2)
     if (this.wave > 1) this.saved = checkpoint(this.arena, snapshot(this))
+    this.boss = null
     this.count = 4 + this.wave * 3
     this.waiting = this.count
     this.intermission = 0
     this.spawnTimer = 1.6
     this.roundTimer = 2.2
-    set('round', 'موج ' + fa(this.wave))
+    set('round', this.wave % 5 === 0 ? 'ورود نگهبان' : 'موج ' + fa(this.wave))
     for (let i = 0; i < min(3 + Math.floor(this.wave / 3), 6); i++) this.spawn()
-    this.audio.play('wave', 0, 0.76)
+    this.audio.play(this.wave % 5 === 0 ? 'boss' : 'wave', 0, 0.76)
   }
   spawn() {
     let x, z
     const order = 4 + this.wave * 3 - this.waiting
+    const boss = this.wave % 5 === 0 && order === 0
     const fixed = this.world.starts || starts
-    if (
+    if (boss && dist(this.p, { x: 0, z: -12 }) > 9) {
+      x = 0
+      z = -12
+    } else if (
       this.wave === 1 &&
       order < fixed.length &&
       dist({ x: fixed[order][0], z: fixed[order][1] }, this.p) > 5 &&
@@ -290,8 +296,13 @@ export class Game {
       const list = outside.length ? outside : gatesOpen
       ;[x, z] = list[Math.floor(random() * list.length)]
     }
-    const kind =
-      this.wave >= 3 && order % 8 === 0 ? 'brute' : this.wave >= 2 && order % 3 === 1 ? 'runner' : 'walker'
+    const kind = boss
+      ? 'boss'
+      : this.wave >= 3 && order % 8 === 0
+        ? 'brute'
+        : this.wave >= 2 && order % 3 === 1
+          ? 'runner'
+          : 'walker'
     const brute = kind === 'brute',
       runner = kind === 'runner'
     let e = this.pool.find(v => v.kind === kind && !v.active)
@@ -302,7 +313,7 @@ export class Game {
       this.pool.push(e)
     }
     this.serial++
-    const scale = brute ? 1.19 : runner ? 0.95 : 1 + random() * 0.048
+    const scale = boss ? 1.4 : brute ? 1.19 : runner ? 0.95 : 1 + random() * 0.048
     e.root.scale.setScalar(scale)
     e.root.position.set(x, 0, z)
     Object.assign(e, {
@@ -318,8 +329,15 @@ export class Game {
       corpse: 0,
       groan: random() * 3 + 0.1,
       cool: 0,
+      charge: 0,
       slow: 0,
     })
+    if (boss) {
+      this.boss = e
+      e.hp = e.max = 1500 + 155 * (this.wave - 5)
+      e.speed = 2.2
+      e.slamCD = 1.5
+    }
     e.shadow.scale.setScalar(scale)
     e.shadow.position.set(x, 0.023, z)
     e.root.rotation.y = Math.atan2(this.p.x - x, this.p.z - z)
@@ -332,7 +350,7 @@ export class Game {
     this.scene.remove(e.root, e.shadow)
     e.active = false
   }
-  pain(e, amount = e.kind === 'brute' ? 45 : e.kind === 'runner' ? 21 : 28) {
+  pain(e, amount = e.kind === 'boss' ? 52 : e.kind === 'brute' ? 45 : e.kind === 'runner' ? 21 : 28) {
     if (this.invincible > 0 || this.ending) return
     this.health = max(0, this.health - Math.round(amount * (this.perks.has('armor') ? 0.75 : 1)))
     this.hitBearing = Math.atan2(e.pos.x - this.p.x, this.p.z - e.pos.z)
@@ -347,6 +365,26 @@ export class Game {
       this.tip('فرصت دوم  ·  ۳ ثانیه محافظت', 2.8)
       this.audio.play('rescue')
     } else if (!this.health) this.ending = true
+  }
+  slam(e, dt, d, open) {
+    e.slamCD -= dt
+    if (!e.charge && e.slamCD <= 0 && !e.attack && d < slamRange - 0.36 && open) {
+      e.charge = 0.001
+      this.audio.play('alarm')
+    }
+    if (!e.charge) return false
+    e.charge = min(1, e.charge + dt / 1.82)
+    if (e.charge === 1) {
+      this.fx.slam(e.pos)
+      this.audio.play('shockwave')
+      if (open && d < slamRange && this.p.y < 0.46) this.pain(e, 57)
+      this.debris(e.pos, false, 28)
+      e.slamCD = 5.25
+      e.cool = 1
+    }
+    e.update(dt, e.phase, 0, 0, 0, e.charge)
+    if (e.charge === 1) e.charge = 0
+    return true
   }
   animateHorde(dt) {
     const p = this.p
@@ -376,8 +414,9 @@ export class Game {
         )
         this.audio.play(d < 3 ? 'snarl' : 'groan', pan, min(0.89, 3.8 / (d + 2)))
       }
-      const reach = (brute ? 1.64 : 1.29) + p.y * 0.45
+      const reach = (e.kind === 'boss' ? 1.91 : brute ? 1.64 : 1.29) + p.y * 0.45
       const open = this.nav.sweep(e.pos, p.x - e.pos.x, p.z - e.pos.z, 0, max(p.y, 0.1))
+      if (e.kind === 'boss' && this.slam(e, dt, d, open)) continue
       if (d < reach && open && e.cool <= 0 && !e.attack) {
         e.attack = 0.001
         e.swung = false
@@ -394,7 +433,8 @@ export class Game {
         }
       }
       e.slow = max(0, e.slow - dt)
-      const speed = (1 - e.hit * 0.64) * e.speed * (e.attack ? 0.21 : 1) * (e.slow ? 0.5 : 1)
+      const speed =
+        (1 - e.hit * (e.kind === 'boss' ? 0.15 : 0.64)) * e.speed * (e.attack ? 0.21 : 1) * (e.slow ? 0.5 : 1)
       let vx = dir.x * speed,
         vz = dir.z * speed
       if (d < 0.89) {
@@ -669,8 +709,9 @@ export class Game {
   }
   hit(e, amount, head, point, bullet = false) {
     if (e.hp <= 0) return
-    const dead = (e.hp -= this.instant > 0 ? 1e6 : amount * (1 + this.power * 0.48)) <= 0
-    if (bullet && this.perks.has('frost')) e.slow = 2
+    const boss = e.kind === 'boss'
+    const dead = (e.hp -= this.instant > 0 && !boss ? 1e6 : amount * (1 + this.power * 0.48)) <= 0
+    if (bullet && !boss && this.perks.has('frost')) e.slow = 2
     this.debris(point, true, dead ? 22 : 8)
     this.markerTimer = dead ? 0.27 : 0.16
     $('marker').style.color = dead ? '#ff3e21' : '#fff'
@@ -680,7 +721,7 @@ export class Game {
       this.kills++
       this.count--
       if (head) this.heads++
-      const reward = (head ? 150 : 100) + (e.kind === 'brute' ? 100 : 0)
+      const reward = boss ? 1000 : (head ? 150 : 100) + (e.kind === 'brute' ? 100 : 0)
       this.points += reward
       if (this.perks.has('drain') && !this.ending) this.health = min(this.maxHealth, this.health + 6)
       if (head && this.perks.has('marksman')) {
@@ -688,7 +729,7 @@ export class Game {
         inv.rounds = min(guns[this.gun].mag, inv.rounds + 2)
       }
       this.scoreTimer = 0.92
-      set('bonus', (head ? 'هدشات' : 'کشتار') + '  +' + reward)
+      set('bonus', (boss ? 'شکست نگهبان' : head ? 'هدشات' : 'کشتار') + '  +' + reward)
       if (this.kills % 9 === 0) this.drop(e.pos)
     }
     if (bullet && this.perks.has('surge') && ++this.arcHits % 4 === 0) {
@@ -799,10 +840,10 @@ export class Game {
       const head = e.head.getWorldPosition(vec())
       const s = e.scale
       const torso = e.pos.clone().lerp(head, 0.43)
-      const width = 0.257 * s
+      const width = (e.kind === 'boss' ? 0.36 : 0.257) * s
       targets.push({
         e,
-        skull: new T.Sphere(head, 0.19 * s),
+        skull: new T.Sphere(head, (e.kind === 'boss' ? 0.23 : 0.19) * s),
         torso: new T.Box3(
           vec(torso.x - width, 0.035, torso.z - width),
           vec(torso.x + width, head.y - 0.135 * s, torso.z + width)
@@ -928,9 +969,15 @@ export class Game {
       const d = dist(e.pos, this.p)
       const k = min(7, 142 / max(0.01, d))
       c.beginPath()
-      c.fillStyle = e.kind === 'brute' ? '#ffae32' : e.slow ? '#a4efff' : '#ff3929'
-      c.arc((e.pos.x - this.p.x) * k, (e.pos.z - this.p.z) * k, 7, 0, 2 * PI)
+      c.fillStyle =
+        e.kind === 'boss' ? '#ff5a14' : e.kind === 'brute' ? '#ffae32' : e.slow ? '#a4efff' : '#ff3929'
+      c.arc((e.pos.x - this.p.x) * k, (e.pos.z - this.p.z) * k, e.kind === 'boss' ? 11 : 7, 0, 2 * PI)
       c.fill()
+      if (e.kind === 'boss') {
+        c.strokeStyle = '#fff'
+        c.lineWidth = 2
+        c.stroke()
+      }
     }
     c.rotate(-this.yaw)
     circle(80, '#b4d7f235')
@@ -951,6 +998,21 @@ export class Game {
   }
   hud() {
     const inv = this.inventory[this.gun]
+    const boss = this.boss?.hp > 0 ? this.boss : null
+    $('enemyBar').hidden = !boss
+    $('alert').hidden = !boss?.charge
+    if (boss) {
+      $('bossLife').style.transform = 'scaleX(' + clamp(boss.hp / boss.max) + ')'
+      set('bossValue', fa(Math.ceil(boss.hp)))
+      if (boss.charge) {
+        const safe = dist(this.p, boss.pos) > slamRange
+        set(
+          'alert',
+          safe ? 'خارج از محدوده' : this.input.touch ? 'از حلقهٔ قرمز خارج شو' : 'از حلقه خارج شو یا بپر'
+        )
+        $('alert').classList.toggle('safe', safe)
+      }
+    }
     $('bearing').style.opacity = this.damage
     $('bearing').style.transform = 'rotate(' + (this.hitBearing + this.yaw) + 'rad)'
     const active = [...this.perks].filter(key => key !== 'revive' || !this.usedRevive)
@@ -1057,7 +1119,7 @@ export class Game {
     this.ordnance(dt)
     this.supplies(dt)
     this.particlesStep(dt)
-    this.fx.step(dt, this.time, null)
+    this.fx.step(dt, this.time, this.boss)
     this.world.update(dt, this.time, this.camera, this.audio, this.opts.quality)
     this.hud()
     this.render(dt)

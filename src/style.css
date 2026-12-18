@@ -820,6 +820,49 @@ nav button:not(.primary) {
   border: 5px solid #ff3f15;
   opacity: 0;
 }
+#enemyBar,
+#alert {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  top: 12%;
+  width: min(20em, 50vw);
+  color: #ffc49e;
+  font-size: 1em;
+}
+#enemyBar div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+#enemyBar i {
+  display: block;
+  background: #0d1219aa;
+  height: 0.42em;
+  box-shadow: 0 0 0 1px #0006;
+  margin-top: 0.3em;
+}
+#bossLife {
+  display: block;
+  height: 100%;
+  background: #ff4e21;
+  transform-origin: left;
+}
+#alert {
+  top: 32%;
+  width: auto;
+  background: #390506cc;
+  text-align: center;
+  padding: 0.18em 1.1em;
+  color: #ffddca;
+  border-bottom: 2px solid #ff5423;
+}
+#alert.safe {
+  color: #acfadd;
+  background: #002a1cba;
+  border-color: #00b374;
+}
 @media (max-aspect-ratio: 11/10) {
   .menu {
     top: 64%;
@@ -856,6 +899,9 @@ nav button:not(.primary) {
   #options small {
     margin-top: 0.2em;
   }
+  #enemyBar {
+    top: 14%;
+  }
 }
 @media (pointer: coarse) {
   #options kbd {
@@ -879,8 +925,15 @@ nav button:not(.primary) {
   #options svg {
     margin-bottom: 0.55em;
   }
+  #enemyBar {
+    top: 16%;
+    font-size: 0.93em;
+  }
   #round {
     top: 29%;
     font-size: 1.55em;
+  }
+  #alert {
+    top: 35%;
   }
 }
