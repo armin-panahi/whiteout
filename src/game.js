@@ -205,6 +205,7 @@ export class Game {
     this.arms.sinceShot = 10
     this.begin()
     this.cameraUpdate(0)
+    this.hud()
   }
   equip(id) {
     this.inventory[id] = { rounds: guns[id].mag, stock: guns[id].reserve }
@@ -655,6 +656,121 @@ export class Game {
       }
     } else if (!inv.rounds && inv.stock && !this.shot) this.load()
   }
+  drawMap() {
+    const c = this.radar
+    c.clearRect(0, 0, 320, 320)
+    c.save()
+    c.translate(160, 160)
+    function circle(r, style, w = 1) {
+      c.beginPath()
+      c.arc(0, 0, r, 0, PI * 2)
+      c.lineWidth = w
+      c.strokeStyle = style
+      c.stroke()
+    }
+    circle(151, '#bacfd8', 2)
+    c.clip()
+    c.fillStyle = '#061322b8'
+    c.fillRect(-155, -155, 310, 310)
+    c.rotate(this.yaw)
+    c.save()
+    c.scale(7, 7)
+    c.translate(-this.p.x, -this.p.z)
+    c.fillStyle = '#849aad59'
+    c.strokeStyle = '#c0d0e0a6'
+    c.lineWidth = 0.165
+    c.strokeRect(-19, -19, 38, 38)
+    for (const b of this.world.boxes) {
+      c.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d)
+      c.strokeRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d)
+    }
+    for (const s of this.world.stations) {
+      c.fillStyle = s.color
+      c.fillRect(s.x - 0.78, s.z - 0.78, 1.56, 1.56)
+    }
+    c.restore()
+    for (const e of this.enemies) {
+      if (e.hp <= 0) continue
+      const d = dist(e.pos, this.p)
+      const k = min(7, 142 / max(0.01, d))
+      c.beginPath()
+      c.fillStyle = e.kind === 'brute' ? '#ffae32' : '#ff3929'
+      c.arc((e.pos.x - this.p.x) * k, (e.pos.z - this.p.z) * k, 7, 0, 2 * PI)
+      c.fill()
+    }
+    c.rotate(-this.yaw)
+    circle(80, '#b4d7f235')
+    c.fillStyle = '#a5eaff26'
+    c.beginPath()
+    c.moveTo(0, 0)
+    c.lineTo(-128, -133)
+    c.lineTo(128, -133)
+    c.fill()
+    c.fillStyle = '#71eeff'
+    c.beginPath()
+    c.moveTo(0, -16)
+    c.lineTo(12, 13)
+    c.lineTo(0, 8)
+    c.lineTo(-12, 13)
+    c.fill()
+    c.restore()
+  }
+  hud() {
+    const inv = this.inventory[this.gun]
+    set('points', this.points.toLocaleString('en-US'))
+    set('kills', this.kills)
+    set('hp', Math.ceil(this.health))
+    set('wave', mark2(this.wave))
+    set('ammo', mark2(inv.rounds))
+    set('reserve', inv.stock)
+    set('name', guns[this.gun].name + (this.power ? '  +' + this.power : ''))
+    set(
+      'left',
+      this.intermission
+        ? 'موج بعدی در ' + Math.ceil(this.intermission).toLocaleString('fa-IR') + ' ثانیه'
+        : this.count.toLocaleString('fa-IR') + ' زامبی'
+    )
+    $('health').style.color = this.health <= 32 ? '#ff4a38' : 'white'
+    $('health').lastElementChild.firstElementChild.style.width = (100 * this.health) / this.maxHealth + '%'
+    $('ammo').style.color = inv.rounds <= 0.25 * guns[this.gun].mag ? '#ff5233' : 'white'
+    $('damage').style.opacity = clamp(
+      this.damage + (this.health <= 30 ? 0.32 + 0.09 * sin(this.time * 5) : 0)
+    )
+    $('cross').style.opacity =
+      this.reload || this.melee || this.swapping || this.ads > 0.59 ? 0 : 1 - this.ads
+    $('cross').style.setProperty(
+      '--gap',
+      (this.gun === 'shotgun' ? 1 : 0.37) + 0.46 * this.walk + 0.55 * this.kick + 'em'
+    )
+    $('marker').style.opacity = clamp(this.markerTimer * 11)
+    $('round').style.opacity = clamp(this.roundTimer * 2.7)
+    $('bonus').style.opacity = clamp(this.scoreTimer * 2.5)
+    $('bonus').style.top = 43 + this.scoreTimer * 4 + '%'
+    let hint = ''
+    if (this.near) {
+      const [label, cost] = this.offer(this.near.id)
+      hint =
+        label +
+        (cost
+          ? '  ·  ' + cost.toLocaleString('fa-IR') + ' امتیاز  ' + (this.input.touch ? '' : '  [ E ]')
+          : '')
+      $('hint').style.borderColor = this.near.color
+    }
+    set('hint', hint)
+    $('use').hidden = !this.near
+    if (this.tipTimer <= 0)
+      set(
+        'action',
+        this.reload
+          ? 'تعویض خشاب'
+          : this.instant
+            ? 'تک‌تیر  ' + Math.ceil(this.instant).toLocaleString('fa-IR')
+            : !inv.rounds && !inv.stock
+              ? 'سلاح را عوض کن'
+              : ''
+      )
+    this.drawMap()
+  }
   render(dt) {
     const i = this.input
     this.arms.update(dt, {
@@ -696,6 +812,7 @@ export class Game {
     this.weapons(dt)
     this.particlesStep(dt)
     this.world.update(dt, this.time, this.camera, this.audio, this.opts.quality)
+    this.hud()
     this.render(dt)
     if (this.ending) this.end(this)
   }
