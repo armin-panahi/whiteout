@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { Arms } from './arms.js'
 import { buildWorld } from './world.js'
+import { buildHarbor } from './harbor.js'
 import { Navigation } from './nav.js'
 import { prepareUndead, createUndead } from './undead.js'
 
@@ -133,7 +134,7 @@ export class Game {
   async selectArena(arena) {
     if (!this.maps.has(arena)) {
       const scene = new T.Scene()
-      const world = await buildWorld(scene)
+      const world = await (arena === 'harbor' ? buildHarbor : buildWorld)(scene)
       const nav = new Navigation(world.boxes)
       const hulls = world.boxes.map(
         ({ x, z, w, d, h }) => new T.Box3(vec(x - w / 2, 0, z - d / 2), vec(x + w / 2, h, z + d / 2))
@@ -176,6 +177,7 @@ export class Game {
   reset() {
     this.clearActors()
     this.healDelay = 0
+    this.hitBearing = 0
     this.grenades = 0
     this.blast.intensity = 0
     this.throwTime = 0
@@ -312,6 +314,7 @@ export class Game {
   pain(e, amount = e.kind === 'brute' ? 45 : e.kind === 'runner' ? 21 : 28) {
     if (this.invincible > 0 || this.ending) return
     this.health = max(0, this.health - Math.round(amount))
+    this.hitBearing = Math.atan2(e.pos.x - this.p.x, this.p.z - e.pos.z)
     this.invincible = 0.54
     this.damage = 1
     this.healDelay = 4.5
@@ -886,6 +889,8 @@ export class Game {
   }
   hud() {
     const inv = this.inventory[this.gun]
+    $('bearing').style.opacity = this.damage
+    $('bearing').style.transform = 'rotate(' + (this.hitBearing + this.yaw) + 'rad)'
     set('points', this.points.toLocaleString('en-US'))
     set('kills', this.kills)
     set('grenades', this.grenades)

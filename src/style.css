@@ -647,3 +647,134 @@ i:nth-child(4) {
     bottom: 10%;
   }
 }
+/* Map selection and the intermission share the red brush / steel palette. */
+.menu {
+  top: 48.2%;
+}
+h1 {
+  margin-bottom: calc(2.6 * var(--u));
+}
+nav button:not(.primary) {
+  height: calc(4.66 * var(--u));
+  font-size: calc(2.08 * var(--u));
+}
+#mapSelect svg:last-child {
+  width: 1em;
+  color: #ed4c35;
+  margin-left: -0.4em;
+}
+.panel:has(#maps:not([hidden])) {
+  width: min(900px, 90vw);
+  font-size: clamp(16px, 2.4vh, 24px);
+}
+.mapGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1em;
+  margin-top: 1.6em;
+}
+.mapGrid button button {
+  margin: 0;
+  position: relative;
+  overflow: hidden;
+  text-align: right;
+  transform: none;
+  transition:
+    background 0.18s,
+    border-color 0.18s;
+}
+.mapGrid button {
+  border: 2px solid #879eaa7a;
+  height: auto;
+  aspect-ratio: 1.5;
+}
+.mapGrid button img {
+  position: absolute;
+  inset: 0;
+  object-fit: cover;
+  height: 100%;
+  width: 100%;
+  transition: transform 0.28s;
+}
+.mapGrid button span {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 100%;
+  text-align: right;
+  padding: 2.4em 0.8em 0.48em;
+  font-size: 1.27em;
+  background: linear-gradient(transparent, #030a10d9 70%, #030a10);
+}
+.mapGrid small {
+  display: block;
+  color: #bbcbd5;
+  font-size: 0.61em;
+}
+.mapGrid button[aria-pressed="true"]:after {
+  content: "انتخاب فعلی";
+  position: absolute;
+  right: 0;
+  top: 0;
+  background: #c51b12;
+  color: white;
+  padding: 0.16em 0.78em;
+  font-size: 0.64em;
+}
+.mapGrid button[aria-pressed="true"],
+.mapGrid button:hover,
+.mapGrid button:focus-visible {
+  border-color: var(--fire);
+  color: white;
+}
+.mapGrid button:hover img {
+  transform: scale(1.055);
+}
+#runInfo,
+#summary {
+  color: #acd3df;
+}
+#bearing {
+  position: absolute;
+  width: 14em;
+  height: 14em;
+  top: calc(50% - 7em);
+  left: calc(50% - 7em);
+  mask: conic-gradient(transparent 0deg, #000 1deg, transparent 36deg, transparent 324deg, #000 360deg);
+  border-radius: 100%;
+  border: 5px solid #ff3f15;
+  opacity: 0;
+}
+@media (max-aspect-ratio: 11/10) {
+  .menu {
+    top: 64%;
+    --u: min(2.16vw, 1.51vh);
+  }
+  nav {
+    gap: 1.1vh;
+  }
+  nav button:not(.primary) {
+    font-size: calc(2.36 * var(--u));
+    height: calc(5.15 * var(--u));
+  }
+  .mapGrid {
+    grid-template-columns: 100%;
+    gap: 0.9em;
+  }
+  .mapGrid button {
+    aspect-ratio: 1.85;
+  }
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  .panel:has(#maps:not([hidden])) {
+    width: min(80vw, 117vh);
+    font-size: clamp(13px, 3.8vh, 19px);
+  }
+  .mapGrid {
+    margin-top: 0.8em;
+  }
+  #round {
+    top: 29%;
+    font-size: 1.55em;
+  }
+}
