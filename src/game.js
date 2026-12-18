@@ -188,6 +188,7 @@ export class Game {
     this.clearActors()
     this.fx.reset()
     this.impacts.reset()
+    this.tracer = null
     this.extraction.reset()
     this.perks = new Set()
     this.boss = null
@@ -206,8 +207,7 @@ export class Game {
     this.blast.intensity = 0
     this.throwTime = 0
     this.grenade.visible = this.flash.visible = false
-    for (const obj of [...this.arms.shells, ...this.arms.hulls, ...this.arms.puffs])
-      (obj.mesh || obj.puff).visible = false
+    this.arms.reset()
     Object.assign(this, {
       p: vec(0, 0, 10.7),
       yaw: 0,
@@ -250,7 +250,6 @@ export class Game {
     this.inventory = {}
     for (const id of ['rifle', 'pistol']) this.equip(id)
     this.burst.intensity = 0
-    this.arms.sinceShot = 10
     if (saved) {
       for (const field of ['maxHealth', 'points', 'kills', 'heads', 'power', 'gun', 'grenades', 'usedRevive'])
         this[field] = saved[field]
@@ -916,8 +915,12 @@ export class Game {
         this.hit(victim, spec.dmg * (head ? 3.25 : 1), head, at, true)
       } else {
         const surface = this.world.surfaces.cast(ray)
-        if (surface) this.impacts.impact(surface, pelletCount > 1 || this.opts.quality === 0)
+        if (surface) {
+          at.copy(surface.point)
+          this.impacts.impact(surface, pelletCount > 1 || this.opts.quality === 0)
+        }
       }
+      if (n === 0 && this.opts.shake && this.ads < 0.6) this.tracer = at.clone()
     }
     this.recoil.fire(spec.recoil, this.ads, this.opts.shake, random() * 2 - 1)
     this.kick = 1
@@ -926,14 +929,14 @@ export class Game {
     // One confirmation per trigger pull, including multi-target shotgun hits.
     if (connected) this.audio.play(critical ? 'critical' : 'hit')
     if (this.inventory[this.gun].rounds === Math.floor(spec.mag / 4)) this.audio.play('lowAmmo')
-    this.burst.position.copy(origin).addScaledVector(this.camera.getWorldDirection(vec()), 1.19)
-    this.burst.intensity = 10
+    this.burst.intensity =
+      (this.gun === 'shotgun' ? 23 : this.gun === 'pistol' ? 8 : 13) * (this.opts.shake ? 1 : 0.55)
   }
   weapons(dt) {
     const previous = this.shot
     this.shot = max(0, this.shot - dt)
     this.kick = mix(this.kick, 0, 14, dt)
-    this.burst.intensity = max(0, this.burst.intensity - 125 * dt)
+    this.burst.intensity = max(0, this.burst.intensity - 240 * dt)
     if (this.swapping) {
       this.swapping += dt / (0.42 * (this.perks.has('quick') ? 0.65 : 1))
       if (this.swapping >= 0.5 && this.switchTo) {
@@ -1154,6 +1157,7 @@ export class Game {
     this.arms.update(dt, {
       weapon: this.gun,
       harbor: this.arena === 'harbor',
+      shake: this.opts.shake,
       ads: this.ads,
       walk: this.walk,
       phase: this.phase,
@@ -1168,6 +1172,20 @@ export class Game {
       dy: i.dy,
     })
     i.dx = i.dy = 0
+    if (this.burst.intensity) {
+      // Reproject the gun camera's muzzle into the world camera.
+      const muzzle = this.arms.muzzleNdc()
+      muzzle.z = 0
+      this.burst.position
+        .copy(muzzle.unproject(this.camera))
+        .sub(this.camera.position)
+        .setLength(0.9)
+        .add(this.camera.position)
+      if (this.tracer) {
+        this.impacts.trace(this.burst.position, this.tracer)
+        this.tracer = null
+      }
+    }
     this.renderer.clear()
     this.renderer.render(this.scene, this.camera)
     this.arms.render(this.renderer)

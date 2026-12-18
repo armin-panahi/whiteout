@@ -54,6 +54,10 @@ function batch(scene, geometry, capacity, options) {
 // A fixed ring of impact marks and a shared streak mesh for all flying fragments.
 export class ShotFX {
   constructor(scene, shine) {
+    this.trail = batch(scene, new T.CylinderGeometry(0.001, 0.003, 1, 5), 1, {
+      color: 0xffc06d,
+      blending: T.AdditiveBlending,
+    })
     this.marks = batch(scene, new T.PlaneGeometry(), 72, {
       map: dent(),
       polygonOffset: true,
@@ -72,6 +76,7 @@ export class ShotFX {
   }
 
   reset() {
+    this.trail.count = this.trailTime = 0
     this.marks.count = this.streaks.count = this.next = this.puff = 0
     this.flecks = []
     for (const { sprite } of this.clouds) sprite.visible = false
@@ -110,7 +115,28 @@ export class ShotFX {
     }
   }
 
+  trace(muzzle, end) {
+    const distance = end.distanceTo(muzzle)
+    if (distance < 1) return
+    // Let the muzzle flare hide the start. Only a brief segment is luminous.
+    const length = Math.min(3.2, distance * 0.78)
+    pose.position.lerpVectors(muzzle, end, (0.13 + length * 0.5) / distance)
+    pose.quaternion.setFromUnitVectors(up, pose.scale.subVectors(end, muzzle).normalize())
+    pose.scale.set(1, length, 1)
+    pose.updateMatrix()
+    this.trail.setMatrixAt(0, pose.matrix)
+    this.trail.count = 1
+    this.trail.instanceMatrix.needsUpdate = true
+    this.trail.material.opacity = 0.54
+    this.trailTime = 0.044
+  }
+
   step(dt) {
+    if (this.trailTime > 0) {
+      this.trailTime -= dt
+      if (this.trailTime <= 0) this.trail.count = 0
+      else this.trail.material.opacity = this.trailTime * 12
+    }
     for (const cloud of this.clouds) {
       const { sprite, velocity, duration } = cloud
       if (!sprite.visible) continue

@@ -761,18 +761,21 @@ function radial(kind) {
         bytes[i + 2] = 230
         bytes[i + 3] = 255 * clamp((1 - d) * (1 - d + turbulence), 0, 1) * clamp((1 - d) * 4, 0, 1)
       } else {
-        const beams =
-          0.42 +
-          0.39 * Math.pow(Math.abs(cos(4 * a + 0.24 * sin(9 * a))), 20) +
-          0.11 * sin(13 * a) +
-          0.11 * cos(34 * a) +
-          0.08 * sin(41 * a + 7 * d) +
-          0.05 * sin(97 * a)
+        const flame = Math.abs(cos(2.5 * a + 0.17 * sin(5 * a + 6 * d)))
+        const beams = Math.max(
+          0.06,
+          0.31 +
+            0.54 * flame ** 9 +
+            0.09 * sin(13 * a + 7 * d) +
+            0.07 * cos(34 * a) +
+            0.11 * sin(41 * a + 11 * d) +
+            0.06 * sin(97 * a)
+        )
         const core = clamp(1.7 - (d * 3.1) / beams, 0, 1)
         bytes[i] = 255
-        bytes[i + 1] = 107 + 148 * core
-        bytes[i + 2] = 23 + 119 * core
-        bytes[i + 3] = 255 * Math.min(1, 1.7 * Math.max(0, 1 - d) ** 3 + Math.max(0, 1 - d / beams))
+        bytes[i + 1] = 62 + 193 * core
+        bytes[i + 2] = 11 + 171 * core
+        bytes[i + 3] = 255 * Math.min(1, 0.77 * Math.max(0, 1 - d) ** 3 + 1.66 * Math.max(0, 1 - d / beams))
       }
     }
   const texture = new T.DataTexture(bytes, size, size)
@@ -889,12 +892,24 @@ export class Arms {
     this.aspect = 16 / 9
   }
 
+  reset() {
+    this.swayX = this.swayY = 0
+    this.sinceShot = 10
+    this.ejectAt = null
+    for (const { mesh } of [...this.shells, ...this.hulls]) mesh.visible = false
+    for (const { puff } of this.puffs) puff.visible = false
+  }
+
+  muzzleNdc() {
+    return this.flash.getWorldPosition(new T.Vector3()).project(this.camera)
+  }
+
   fire() {
     this.sinceShot = 0
     this.kickSide = Math.random() - 0.5
     this.flash.material.rotation = Math.random() * TAU
     this.flashSize = 28 + 17 * Math.random()
-    const { shotgun, pistol } = this.current
+    this.ejectAt = this.current.shotgun ? 0.23 : this.current.pistol ? 0.027 : 0.018
     const cloud = this.puffs.shift()
     this.puffs.push(cloud)
     cloud.age = 0
@@ -902,6 +917,11 @@ export class Arms {
     cloud.puff.visible = true
     cloud.puff.material.rotation = TAU * Math.random()
     cloud.puff.position.copy(this.rig.localToWorld(vec(0, 0.14, this.current.muzzle - 3)))
+  }
+
+  eject() {
+    this.ejectAt = null
+    const { shotgun, pistol } = this.current
     const shells = shotgun ? this.hulls : this.shells
     const item = shells.shift()
     shells.push(item)
@@ -933,6 +953,7 @@ export class Arms {
     if (gun !== this.current) {
       this.current.group.visible = false
       this.current = gun
+      this.ejectAt = null
       this.sinceShot = 10
     }
     const { group, pistol, shotgun, sight, slide, mag, muzzle, capacity } = gun
@@ -960,7 +981,12 @@ export class Arms {
     const step = sin(phase) * walk * drift
     const up = cos(phase * 2) * walk * drift
     const run = sprint * drift
-    const recoil = Math.max(kick, Math.exp(-shot * 31)) * (pistol ? 1.24 : shotgun ? 1.54 : 1)
+    // The pistol snaps back faster. The stock settles against the shoulder
+    // before the shotgun pump moves and the spent shell is expelled.
+    const recoilTime = shot * (shotgun ? 14 : pistol ? 21 : 30)
+    const recoil =
+      (pistol ? 1.27 : shotgun ? 1.53 : 1) *
+      (0.32 * kick + 0.68 * Math.exp(-recoilTime) * (cos(2 * recoilTime) + 0.77 * sin(2 * recoilTime)))
     const pump = shotgun ? ease(shot, 0.12, 0.25) * (1 - ease(shot, 0.26, 0.45)) : 0
     if (group.carrier) {
       const stroke = ease(shot, 0, 0.025) * (1 - ease(shot, 0.028, 0.075))
@@ -1035,15 +1061,16 @@ export class Arms {
     )
     this.hand.rotation.set(grab * remove * 0.15, grab * remove * 0.44, -0.37 * grab - 0.24 * remove)
     this.hand.secondHand.rotation.z = (-(20 + Math.floor(time)) * TAU) / 60
-    const flash = 1 - ease(shot, 0.011, 0.078)
+    if (this.ejectAt !== null && shot >= this.ejectAt) this.eject()
+    const flash = 1 - ease(shot, 0.007, shotgun ? 0.082 : pistol ? 0.054 : 0.061)
     this.flash.visible = flash > 0
     this.flash.position.set(0, 0.14, muzzle - 2.63)
     this.flash.scale.setScalar(
       (this.flashSize || 0) * (shotgun ? 1.54 : pistol ? 0.7 : 1) * (0.64 + 0.36 * flash)
     )
-    this.flash.material.opacity = flash * (1 - 0.59 * aim)
+    this.flash.material.opacity = flash * (1 - 0.69 * aim) * (state.shake ? 1 : 0.42)
     this.blast.position.set(-4.11, 5, muzzle + 3.68)
-    this.blast.intensity = flash * 660
+    this.blast.intensity = flash * (pistol ? 465 : shotgun ? 1000 : 705) * (state.shake ? 1 : 0.6)
     for (const cloud of this.puffs) {
       const { puff, drift } = cloud
       if (!puff.visible) continue
@@ -1052,9 +1079,9 @@ export class Arms {
       puff.position.y += dt * 28
       puff.position.z -= dt * 48
       puff.material.rotation += dt * 1.14
-      puff.material.opacity = (1 - ease(cloud.age, 0.024, 0.31)) * (1 - aim * 0.6) * 0.31
-      puff.scale.setScalar(17 + 109 * cloud.age)
-      if (cloud.age > 0.31) puff.visible = false
+      puff.material.opacity = (1 - ease(cloud.age, 0.024, 0.44)) * (1 - aim * 0.68) * (shotgun ? 0.49 : 0.32)
+      puff.scale.setScalar((pistol ? 12 : 17) + (shotgun ? 146 : 101) * cloud.age)
+      if (cloud.age > 0.44) puff.visible = false
     }
     for (const batch of [this.shells, this.hulls])
       for (const item of batch) {
