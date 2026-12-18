@@ -45,6 +45,12 @@ const guns = {
     recoil: 0.047,
   },
 }
+const shops = {
+  ammo: ['تأمین مهمات', 350],
+  shotgun: ['خرید شاتگان', 1050],
+  health: ['افزایش جان تا ۱۵۰', 1200],
+  power: ['ارتقای قدرت شلیک', 1600],
+}
 const starts = [
   [0.08, 1.66],
   [-2.25, -1.7],
@@ -200,7 +206,7 @@ export class Game {
       recoil: 0,
     })
     this.inventory = {}
-    for (const id of ['rifle', 'pistol', 'shotgun']) this.equip(id)
+    for (const id of ['rifle', 'pistol']) this.equip(id)
     this.burst.intensity = 0
     this.arms.sinceShot = 10
     this.begin()
@@ -382,12 +388,92 @@ export class Game {
       if (this.intermission <= 0) this.begin()
     }
   }
+  drop(pos) {
+    const mesh = new T.Mesh(this.bonuses, this.bonusMat)
+    mesh.position.copy(pos)
+    const s = new T.Sprite(
+      new T.SpriteMaterial({
+        map: this.world.shine,
+        color: 0x33ffb1,
+        depthWrite: false,
+        blending: T.AdditiveBlending,
+      })
+    )
+    s.scale.setScalar(2.33)
+    mesh.add(s)
+    this.scene.add(mesh)
+    this.drops.push({ mesh, life: 18 })
+  }
+  supplies(dt) {
+    this.near = this.world.stations.find(s => dist(s, this.p) < 2.35)
+    this.drops = this.drops.filter(({ mesh, life }, i) => {
+      this.drops[i].life -= dt
+      mesh.rotation.y += dt * 2
+      mesh.position.y = 0.66 + 0.11 * sin(this.time * 3)
+      if (life <= 0 || dist(mesh.position, this.p) < 1.17) {
+        if (life > 0) {
+          if (random() < 0.5) {
+            this.restock()
+            this.tip('مهمات کامل', 2.5)
+          } else {
+            this.instant = 15
+            this.tip('هر تیر یک کشتار', 2.5)
+          }
+          this.audio.play('pickup')
+        }
+        this.scene.remove(mesh)
+        mesh.children[0].material.dispose()
+        return false
+      }
+      return true
+    })
+  }
+  restock() {
+    for (const id in this.inventory) this.inventory[id].stock = guns[id].reserve
+  }
+  offer(id) {
+    if (
+      (id === 'shotgun' && this.inventory.shotgun) ||
+      (id === 'health' && this.maxHealth === 150) ||
+      (id === 'power' && this.power === 3)
+    )
+      return ['خریداری شد', 0]
+    if (
+      id === 'ammo' &&
+      Object.keys(this.inventory).every(id => this.inventory[id].stock === guns[id].reserve)
+    )
+      return ['مهمات کامل است', 0]
+    if (id === 'power') return [shops.power[0], shops.power[1] + this.power * 600]
+    return shops[id]
+  }
+  buy() {
+    if (!this.near) return
+    const { id } = this.near,
+      [, cost] = this.offer(id)
+    if (!cost) return
+    if (this.points < cost) {
+      this.tip('امتیاز کافی نداری')
+      this.audio.play('fail')
+      return
+    }
+    this.points -= cost
+    if (id === 'ammo') this.restock()
+    if (id === 'shotgun') {
+      this.equip(id)
+      this.change(id)
+    }
+    if (id === 'health') this.maxHealth = this.health = 150
+    if (id === 'power') this.power++
+    this.audio.play('buy')
+    this.tip('خرید انجام شد')
+  }
   tip(text, t = 1.5) {
     set('action', text)
     this.tipTimer = t
   }
   action(key) {
     if (key === 'KeyR') this.load()
+    if (key === 'KeyE') this.buy()
     if (key === 'Space' && this.grounded) {
       this.vy = 6.28
       this.grounded = false
@@ -536,6 +622,7 @@ export class Game {
       this.points += reward
       this.scoreTimer = 0.92
       set('bonus', (head ? 'هدشات' : 'کشتار') + '  +' + reward)
+      if (this.kills % 9 === 0) this.drop(e.pos)
     }
   }
   strike() {
@@ -810,6 +897,7 @@ export class Game {
     this.move(dt)
     this.animateHorde(dt)
     this.weapons(dt)
+    this.supplies(dt)
     this.particlesStep(dt)
     this.world.update(dt, this.time, this.camera, this.audio, this.opts.quality)
     this.hud()
