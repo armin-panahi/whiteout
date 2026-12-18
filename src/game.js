@@ -744,7 +744,8 @@ export class Game {
     this.debris(point, true, dead ? 22 : 8)
     this.markerTimer = dead ? 0.27 : 0.16
     $('marker').style.color = dead ? '#ff3e21' : '#fff'
-    this.audio.play(head ? 'head' : dead ? 'death' : 'hit')
+    if (dead) this.audio.play(head ? 'head' : 'death', 0, bullet ? 0.63 : 1)
+    else if (!bullet) this.audio.play('hit', 0, 0.75)
     e.hit = 1
     if (dead) {
       this.kills++
@@ -883,6 +884,7 @@ export class Game {
       at = vec()
     const pelletCount = this.gun === 'shotgun' ? 9 : 1
     const rotation = random() * 2 * PI
+    let connected = false, critical = false
     for (let n = 0; n < pelletCount; n++) {
       const r = Math.sqrt(random()) * radius
       const [x, y] =
@@ -904,6 +906,8 @@ export class Game {
       }
       ray.at(best, at)
       if (victim) {
+        connected = true
+        critical ||= head
         victim.react(head, ray.direction)
         this.hit(victim, spec.dmg * (head ? 3.25 : 1), head, at, true)
       } else if (best < 50) this.debris(at, false, 4)
@@ -912,6 +916,9 @@ export class Game {
     this.kick = 1
     this.arms.fire()
     this.audio.play(this.gun)
+    // One confirmation per trigger pull, including multi-target shotgun hits.
+    if (connected) this.audio.play(critical ? 'critical' : 'hit')
+    if (this.inventory[this.gun].rounds === Math.floor(spec.mag / 4)) this.audio.play('lowAmmo')
     this.burst.position.copy(origin).addScaledVector(this.camera.getWorldDirection(vec()), 1.19)
     this.burst.intensity = 10
   }

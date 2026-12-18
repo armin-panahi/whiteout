@@ -1,5 +1,5 @@
-// All samples are synthesized locally. Playing a sound only allocates a source
-// and its gain/pan nodes, even for the more complex layered weapon sounds.
+// All samples are synthesized locally. Each shot, including its mechanical
+// action and the first reflections, plays through a single buffer source.
 const TAU = 2 * Math.PI
 const RATE = 32000
 const rand = () => Math.random() * 2 - 1
@@ -65,40 +65,70 @@ class Track {
   }
 }
 
+const weapons = {
+  pistol: { length: 0.43, level: 0.64, echo: 0.094 },
+  rifle: { length: 0.32, level: 0.67, echo: 0.066 },
+  shotgun: { length: 0.79, level: 0.73, echo: 0.148 },
+}
+
 function shot(ctx, name) {
-  const [freq, tail, action] = {
-    pistol: [168, 0.355, 0.09],
-    rifle: [92, 0.237, 0.06],
-    shotgun: [73, 0.68, 0.47],
-  }[name]
-  const s = new Track(1.05)
-  s.metal(0, 1660, 0.66)
-  if (name === 'rifle') {
-    s.tone(0.012, 0.14, 450, 211, 1.1)
-    s.tone(0.024, 0.227, 125, 62, 1.16)
-  } else if (name === 'pistol') {
-    s.tone(0.014, 0.184, 960, 730, 0.44)
-    s.tone(0.021, 0.162, 1290, 1340, 0.208)
+  const { length, level, echo } = weapons[name]
+  const s = new Track(length)
+  const pitch = 1 + 0.045 * rand()
+  s.metal(0, 1570 * pitch, 0.38)
+  if (name === 'pistol') {
+    // Sharp report, then the slide reaching both ends of its travel.
+    s.noise(0.001, 0.042, 1850, 12200, 1.78, 0.00035)
+    s.noise(0.002, 0.109, 320, 4600, 1.15)
+    s.tone(0.002, 0.093, 535, 142 * pitch, 1.11)
+    s.tone(0.006, 0.136, 179, 105 * pitch, 0.9)
+    s.noise(0.009, 0.183, 142, 685, 0.85)
+    s.metal(0.029, 2280 * pitch, 0.45)
+    s.metal(0.095, 1290 * pitch, 0.51)
+    s.metal(0.265 + 0.038 * rand(), 3640 * pitch, 0.095)
+  } else if (name === 'rifle') {
+    // Keep the bolt and the low-mid bark inside one automatic fire cycle.
+    s.noise(0.001, 0.031, 1210, 10900, 1.47, 0.00025)
+    s.noise(0.002, 0.112, 580, 3860, 1.36)
+    s.tone(0.002, 0.08, 355, 188 * pitch, 0.86)
+    s.tone(0.004, 0.119, 162, 78 * pitch, 1.35)
+    s.noise(0.005, 0.154, 78, 510, 1.04)
+    s.noise(0.026, 0.062, 370, 2950, 0.44, 0.008)
+    s.metal(0.058, 880 * pitch, 0.41)
   } else {
-    s.noise(0.045, 0.427, 66, 1560, 1.55)
+    // Broad blast and much slower pressure decay. Time both clacks to the pump.
+    s.noise(0.001, 0.089, 910, 9900, 1.56, 0.0005)
+    s.noise(0.004, 0.225, 160, 2770, 1.32)
+    s.tone(0.002, 0.172, 216, 72 * pitch, 1.44)
+    s.tone(0.017, 0.31, 95, 51 * pitch, 0.97, 0.007)
+    s.noise(0.012, 0.38, 45, 445, 1.3, 0.006)
+    s.noise(0.152, 0.176, 340, 3920, 0.42, 0.057, 3.1)
+    s.metal(0.25, 1150 * pitch, 0.74)
+    s.noise(0.322, 0.163, 540, 4840, 0.48, 0.081, 2.9)
+    s.metal(0.447, 687 * pitch, 0.88)
+    s.metal(0.461, 1530 * pitch, 0.41)
   }
-  s.noise(0.002, 0.062, 1150, 12900, 2.7, 0.0003)
-  s.tone(0.002, tail * 0.51, freq * 3.8, freq * 0.69, 1.53)
-  s.noise(0.003, tail * 0.59, 260, 4400, 1.62)
-  s.noise(0.005, tail, 48, 390, 1.8)
-  // Uneven echoes from the opposing facades.
-  s.noise(0.073, tail * 0.64, 130, 2450, 0.39, 0.005)
-  s.noise(0.138, tail * 0.93, 120, 1150, 0.28, 0.009)
-  s.noise(0.215, tail, 70, 650, 0.17, 0.032)
-  s.metal(action, 1470, 0.44)
-  if (name === 'shotgun') {
-    s.noise(0.441, 0.168, 360, 5300, 0.48, 0.036)
-    s.metal(0.648, 800, 0.7)
-  } else {
-    s.metal(0.381, 3980, 0.085)
-    s.metal(0.466, 3240, 0.04)
+  // Center the direct report. Reflect a filtered copy of its pressure wave
+  // from either side at slightly different distances for each take.
+  const buffer = ctx.createBuffer(2, s.data.length, RATE)
+  const early = echo * (0.74 + 0.1 * rand())
+  const late = echo * (1.51 + 0.17 * rand())
+  for (let c = 0; c < 2; c++) {
+    const side = c ? 1 : -1
+    const a = Math.round((early + side * 0.003) * RATE)
+    const b = Math.round((late - side * 0.007) * RATE)
+    const out = buffer.getChannelData(c)
+    const end = Math.floor(RATE * echo)
+    let wall = 0,
+      distant = 0
+    for (let i = 0; i < out.length; i++) {
+      wall += 0.31 * ((i >= a && i < a + end ? s.data[i - a] : 0) - wall)
+      distant += 0.13 * ((i >= b && i < b + end ? s.data[i - b] : 0) - distant)
+      const sample = s.data[i] + wall * (0.16 - side * 0.035) + distant * (0.1 + side * 0.028)
+      out[i] = Math.tanh(sample) * level
+    }
   }
-  return s.render(ctx, 0.94)
+  return buffer
 }
 
 // A rough vocal-fold pulse, turbulence and three moving vowel resonances.
@@ -158,9 +188,12 @@ function* buildBank(ctx, bank) {
     fill(s)
     bank[name] = s.render(ctx, level)
   }
-  for (const name of ['pistol', 'shotgun', 'rifle']) {
-    bank[name] = shot(ctx, name)
-    yield
+  for (const name of Object.keys(weapons)) {
+    bank[name] = []
+    for (let i = 0; i < 4; i++) {
+      bank[name].push(shot(ctx, name))
+      yield
+    }
   }
   for (const name of ['groan', 'snarl', 'death']) {
     bank[name] = []
@@ -185,7 +218,26 @@ function* buildBank(ctx, bank) {
     s.noise(0.065, 0.18, 2200, 11600, 0.48, 0.024)
     s.tone(0.069, 0.25, 340, 65, 0.41)
   })
-  for (const name of ['hit', 'head', 'hurt']) {
+  // Leave the first 36 ms clear for the shot. These short confirmation
+  // sounds stay dry so the room tail never masks the next hit.
+  for (const name of ['hit', 'critical']) {
+    const critical = name === 'critical'
+    add(name, critical ? 0.155 : 0.099, critical ? 0.57 : 0.48, s => {
+      s.noise(0.036, 0.027, 1340, 8900, 0.8, 0.0006)
+      s.tone(0.036, 0.033, 1380, 670, 0.43)
+      s.noise(0.043, 0.049, 505, 2400, 0.6)
+      s.noise(0.046, 0.021, 3110, 10700, 0.54)
+      if (critical) {
+        s.tone(0.045, 0.097, 2480, 2170, 0.52)
+        s.tone(0.051, 0.089, 3220, 3040, 0.32)
+      }
+    })
+  }
+  add('lowAmmo', 0.23, 0.38, s => {
+    s.tone(0.065, 0.075, 1175, 1175, 0.54, 0.004, 4)
+    s.tone(0.152, 0.076, 784, 784, 0.52, 0.004, 4)
+  })
+  for (const name of ['head', 'hurt']) {
     const heavy = name === 'hurt'
     add(name, heavy ? 0.68 : 0.34, heavy ? 0.86 : 0.66, s => {
       s.noise(0, 0.23, 82, 1150, 1.8)
@@ -386,6 +438,7 @@ export class Sound {
     this.paused = false
     this.rotorLevel = 0
     this.last = {}
+    this.take = {}
     this.bank = {}
     // Generate in small slices on the title screen, without activating audio.
     if (typeof requestIdleCallback === 'function' && typeof AudioBuffer === 'function') {
@@ -431,6 +484,7 @@ export class Sound {
       limiter.attack.value = 0.002
       limiter.release.value = 0.19
       wet.gain.value = 0.4
+      this.direct = limiter
       this.bus.connect(reverb(ctx)).connect(wet).connect(limiter)
       this.bus.connect(limiter).connect(this.master).connect(ctx.destination)
       if (!this.ambient) {
@@ -487,19 +541,42 @@ export class Sound {
     const ctx = this.ctx
     if (!ctx || this.paused || gain <= 0 || !this.level || !this.bank[name]) return
     // Shotgun pellet impacts and groups of attackers can arrive in one frame.
-    const dt = ctx.currentTime - (this.last[name] ?? -1)
+    const now = ctx.currentTime
+    const dt = now - (this.last[name] ?? -1)
     if (dt < (name === 'groan' || name === 'snarl' ? 0.16 : 0.022)) return
-    this.last[name] = ctx.currentTime
+    if (name === 'lowAmmo' && dt < 0.45) return
+    this.last[name] = now
     const sample = this.bank[name],
       source = ctx.createBufferSource()
     const mix = ctx.createGain(),
       panner = ctx.createStereoPanner()
-    source.buffer = Array.isArray(sample) ? sample[Math.random() < 0.5 ? 0 : 1] : sample
-    const spread = ['step', 'run', 'groan', 'snarl', 'death', 'hurt'].includes(name) ? 0.135 : 0.042
-    source.playbackRate.value = 1 + spread * rand()
+    if (weapons[name]) {
+      // Step by a nonzero offset so even a long burst never repeats a take.
+      const jump = 1 + Math.floor(Math.random() * (sample.length - 1))
+      this.take[name] = ((this.take[name] ?? -1) + jump) % sample.length
+      source.buffer = sample[this.take[name]]
+      source.playbackRate.value = 1 + 0.018 * rand()
+      // Crossfade the previous tail into the new shot. A single shot keeps
+      // its full echo, while rapid fire has at most two overlapping reports.
+      const previous = this.report
+      if (previous && previous.end > now) {
+        previous.gain.setTargetAtTime(0, now, 0.009)
+        previous.source.stop(now + 0.045)
+      }
+      this.report = { source, gain: mix.gain, end: now + source.buffer.duration / source.playbackRate.value }
+      if (dt < 0.16) gain *= 0.9
+    } else {
+      source.buffer = Array.isArray(sample) ? sample[Math.random() < 0.5 ? 0 : 1] : sample
+      const spread = ['step', 'run', 'groan', 'snarl', 'death', 'hurt'].includes(name) ? 0.135 : 0.042
+      source.playbackRate.value = 1 + spread * rand()
+    }
+    const feedback = name === 'hit' || name === 'critical' || name === 'lowAmmo'
     mix.gain.value = gain
     panner.pan.value = clamp(pan, -1, 1)
-    source.connect(mix).connect(panner).connect(this.bus)
+    source
+      .connect(mix)
+      .connect(panner)
+      .connect(feedback ? this.direct : this.bus)
     source.start()
   }
 }
