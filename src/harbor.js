@@ -111,3 +111,447 @@ function rainFilm(scene, paving) {
     film.visible = quality !== 0
   }
 }
+
+export async function buildHarbor(scene) {
+  let seed = 5013
+  const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+  const loader = new T.TextureLoader()
+  const [skyMap, deck, sheet, rust, concrete] = await Promise.all(
+    [panorama, pavement, metal, red, cement].map(async url => {
+      const t = await loader.loadAsync(url)
+      t.colorSpace = T.SRGBColorSpace
+      t.wrapS = t.wrapT = T.RepeatWrapping
+      t.anisotropy = 4
+      return t
+    })
+  )
+  function reflect(obj) {
+    obj.layers.enable(mirrorLayer)
+    scene.add(obj)
+    return obj
+  }
+  scene.fog = new T.FogExp2(0x274159, 0.027)
+  const skyGeo = new T.SphereGeometry(114, 112, 54)
+  skyMap.wrapT = T.ClampToEdgeWrapping
+  const uv = skyGeo.attributes.uv
+  for (let i = 0; i < uv.count; i++) {
+    const u = uv.getX(i),
+      v = uv.getY(i)
+    const a = 2 * PI * (u - 0.75)
+    const delta = v - 0.5
+    const vertical = 0.272 + Math.min(1, delta * 3.17)
+    uv.setXY(i, u - 0.035 + 0.194 * sin(a) + 0.057 * sin(a * 2), vertical)
+  }
+  const sky = reflect(
+    new T.Mesh(
+      skyGeo,
+      new T.MeshBasicMaterial({
+        map: skyMap,
+        side: T.BackSide,
+        depthWrite: false,
+        fog: false,
+      })
+    )
+  )
+  sky.renderOrder = -10
+  sky.material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `
+      vec2 uv=vec2(fract(vMapUv.x),vMapUv.y);
+      vec2 dx=dFdx(vMapUv),dy=dFdy(vMapUv);
+      float s=uv.x<.5?uv.x:uv.x-1.;
+      vec4 c=textureGrad(map,uv,dx,dy);
+      if(abs(s)<.06){
+        float delta=.03*(1.-smoothstep(.0,.06,abs(s)));
+        c=mix(textureGrad(map,vec2(1.+min(0.,s)-delta,uv.y),dx,dy),
+              textureGrad(map,vec2(max(0.,s)+delta,uv.y),dx,dy),smoothstep(-.06,.06,s));
+      }
+      c.rgb=mix(c.rgb,vec3(.002,.006,.014),smoothstep(.88,1.13,uv.y));
+      diffuseColor*=c;
+    `
+    )
+  }
+  const ambient = reflect(new T.HemisphereLight(0xb9dbff, 0x69728d, 1.56))
+  const sun = reflect(new T.DirectionalLight(0x85c9ff, 1.76))
+  sun.position.set(-5, 17, -22)
+  sun.castShadow = true
+  Object.assign(sun.shadow.camera, { left: -28, right: 28, bottom: -28, top: 28, near: 0.1, far: 78 })
+  sun.shadow.mapSize.set(2048, 2048)
+  sun.shadow.normalBias = 0.029
+  sun.shadow.bias = -0.00032
+  sun.shadow.autoUpdate = false
+  sun.shadow.needsUpdate = true
+
+  const boxes = [],
+    stations = [],
+    strobes = [],
+    fogPatches = []
+  const gates = [
+    [0, -18],
+    [9, -18],
+    [-13, -18],
+    [-18, -9],
+    [-18, -2],
+    [-16, 16],
+    [-6, 18],
+    [16, 17],
+    [18, 10],
+    [18, 4],
+    [12, -17],
+    [-10, 7],
+  ]
+  const batches = new Map(),
+    transform = new T.Matrix4(),
+    up = new V(0, 1, 0)
+  const phong = (map, shininess = 26, specular = 0x30374c) =>
+    new T.MeshPhongMaterial({ map, shininess, specular, vertexColors: true })
+  const plain = phong(null),
+    plate = phong(sheet)
+  const cargo = phong(rust, 19),
+    wall = phong(concrete, 13, 0x1d2534)
+  const glowMat = new T.MeshBasicMaterial({ vertexColors: true })
+  const shine = haze(),
+    shade = haze('#000000', true)
+  const atlas = canvas(2048, () => {})
+  const labels = new T.MeshBasicMaterial({ map: atlas, alphaTest: 0.39, vertexColors: true })
+  const ctx = atlas.image.getContext('2d')
+  let u0 = 0,
+    v0 = 0
+  function local(x, z, a, fn) {
+    const prev = transform.clone()
+    transform.multiply(new T.Matrix4().makeRotationY(a).setPosition(x, 0, z))
+    fn()
+    transform.copy(prev)
+  }
+  function batch(g, color, mat = plain) {
+    g.applyMatrix4(transform)
+    const n = g.attributes.position.count,
+      arr = new Float32Array(3 * n),
+      tint = new T.Color(color)
+    for (let i = 0; i < n; i++) tint.toArray(arr, i * 3)
+    g.setAttribute('color', new T.BufferAttribute(arr, 3))
+    if (!batches.has(mat)) batches.set(mat, [])
+    batches.get(mat).push(g.index ? g : g.toNonIndexed())
+  }
+  function box(x, y, z, w, h, d, c, mat = plain, repeat = 0) {
+    const g = new T.BoxGeometry(w, h, d)
+    if (repeat) {
+      const a = g.attributes.uv
+      for (let i = 0; i < a.count; i++) {
+        const side = i < 8,
+          top = i >= 8 && i < 16
+        a.setXY(i, (a.getX(i) * (side ? d : w)) / repeat, (a.getY(i) * (top ? d : h)) / repeat)
+      }
+    }
+    batch(g.translate(x, y, z), c, mat)
+  }
+  function pipe(x, y, z, X, Y, Z, r, c, mat = plain, n = 7) {
+    const p = new V(x, y, z),
+      d = new V(X, Y, Z).sub(p)
+    const g = new T.CylinderGeometry(r, r, d.length(), n)
+    p.addScaledVector(d, 0.5)
+    batch(g.applyQuaternion(new T.Quaternion().setFromUnitVectors(up, d.normalize())).translate(...p), c, mat)
+  }
+  function cable(x, y, z, X, Y, Z, bend, r = 0.031) {
+    const path = []
+    for (let i = 0; i <= 12; i++) {
+      const t = i / 12
+      path.push(new V(x + (X - x) * t, y + (Y - y) * t - 4 * t * (1 - t) * bend, z + (Z - z) * t))
+    }
+    batch(new T.TubeGeometry(new T.CatmullRomCurve3(path), 14, r, 4), black)
+  }
+  function block(x, z, w, d, h) {
+    const p = new V(x, 0, z).applyMatrix4(transform)
+    const side = Math.abs(transform.elements[0]) < 0.5
+    boxes.push({ x: p.x, z: p.z, w: side ? d : w, d: side ? w : d, h })
+  }
+  function halo(x, y, z, color, w, h = w, pulse = false) {
+    const s = reflect(
+      new T.Sprite(
+        new T.SpriteMaterial({
+          map: shine,
+          color,
+          blending: T.AdditiveBlending,
+          opacity: 0.65,
+          fog: false,
+          depthWrite: false,
+        })
+      )
+    )
+    s.position.set(x, y, z).applyMatrix4(transform)
+    s.scale.set(w, h, 1)
+    if (pulse) strobes.push(s)
+    return s
+  }
+  function label(x, y, z, w, h, text, color = signs.white, bg = '', a = 0) {
+    const H = 102,
+      W = Math.min(570, Math.round((H * w) / h))
+    if (u0 + W >= 2048) {
+      u0 = 0
+      v0 += 110
+    }
+    ctx.save()
+    ctx.translate(u0, v0)
+    if (bg) {
+      ctx.fillStyle = bg
+      ctx.fillRect(0, 0, W, H)
+    }
+    ctx.fillStyle = color
+    ctx.font = '900 92px Impact, Arial Black, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText(text, W / 2, 85, W * 0.95)
+    ctx.globalCompositeOperation = 'destination-out'
+    for (let i = 0; i < W * 0.41; i++) ctx.fillRect(rand() * W, rand() * H, rand() * 2, rand() * 4)
+    ctx.restore()
+    const g = new T.PlaneGeometry(w, h),
+      uv = g.attributes.uv
+    for (let i = 0; i < 4; i++)
+      uv.setXY(i, (u0 + W * uv.getX(i)) / 2048, 1 - (v0 + H * (1 - uv.getY(i))) / 2048)
+    batch(g.rotateY(a).translate(x, y, z), 0xffffff, labels)
+    u0 += W + 8
+  }
+  function beacon(x, y, z) {
+    pipe(x, y, z, x, y + 0.18, z, 0.14, black)
+    pipe(x, y + 0.18, z, x, y + 0.52, z, 0.103, alarm, glowMat)
+    halo(x, y + 0.38, z, 0xff230a, 3.8, 3.8, true)
+  }
+  function rails(x, y, z, w) {
+    const n = Math.ceil(w / 1.94)
+    for (let i = 0; i <= n; i++) box(x - w / 2 + (w * i) / n, y + 0.5, z, 0.063, 1, 0.063, zinc)
+    for (const dy of [0.52, 1]) box(x, y + dy, z, w, 0.06, 0.062, zinc)
+  }
+  function lamps(x, y, z, n = 4, color = light) {
+    box(x, y, z, n * 0.43 + 0.17, 0.52, 0.33, black)
+    for (let i = 0; i < n; i++)
+      box(x + 0.43 * (i - (n - 1) / 2), y, z + 0.19, 0.34, 0.31, 0.069, color, glowMat)
+    halo(x, y, z + 0.32, color === light ? 0x83ceff : color, 5 + n * 0.68, 3.55)
+  }
+
+  // Coloured wayfinding lights and warning markings at the cargo lanes.
+  for (const s of [-1, 1]) {
+    const x = 5.1 * s,
+      z = -5.14,
+      c = s < 0 ? alarm : cyan
+    block(x, z, 0.58, 0.58, 5.4)
+    box(x, 2.68, z, 0.44, 5.36, 0.44, iron)
+    for (let i = 0; i < 7; i++) box(x, 0.26 + i * 0.28, z, 0.49, 0.108, 0.49, orange)
+    box(x, 3.51, z + 0.22, 0.15, 2.25, 0.05, c, glowMat)
+    halo(x, 3.5, z + 0.33, c, 2.5, 5)
+    box(x, 5.16, z, 2.12, 0.23, 0.4, iron)
+    lamps(x, 5.32, z, 3, c)
+    box(x, 5.19, z, 1.87, 0.096, 0.48, c, glowMat)
+    cable(x, 5.39, z, s * 16.5, 8.48, -19, 1.55)
+    cable(x, 5.39, z, s * 16.5, 8.81, -19, 1.27)
+  }
+  for (const z of [-5.14, -5.31]) cable(-5.1, 5.31, z, 5.1, 5.28, z, z === -5.14 ? 0.62 : 1.04)
+  function lamp(x, y, z, c, strength, r) {
+    const l = reflect(new T.PointLight(c, strength, r, 1.57))
+    l.position.set(x, y, z)
+    return l
+  }
+  const emergency = lamp(-4.43, 2.89, 3.56, 0xff2914, 31, 9)
+  lamp(5.03, 3.41, -1.7, 0x01caff, 45, 11)
+  lamp(0.45, 3.61, -12, 0xff8240, 21, 10)
+  const paint = canvas(2048, (c, width) => {
+    c.scale(width / 40, width / 40)
+    c.translate(20, 20)
+    c.fillStyle = '#fead32'
+    for (const s of [-1, 1]) {
+      c.fillRect(s * 2.52, -18, 0.092, 36)
+      for (let i = -18; i < 18; i += 1.56) c.fillRect(s * 2.82, i, 0.094, 0.92)
+      for (let z of [-15, 5, 13]) {
+        c.fillRect(s * 2.48, z, s * 4.63, 0.085)
+        c.fillRect(s * 2.48, z + 1.02, s * 4.63, 0.085)
+        for (let i = 0; i < 10; i++) {
+          c.beginPath()
+          const x = s * (2.5 + i * 0.43)
+          c.moveTo(x, z)
+          c.lineTo(x + s * 0.36, z + 0.99)
+          c.lineTo(x + s * 0.56, z + 0.99)
+          c.lineTo(x + s * 0.2, z)
+          c.fill()
+        }
+      }
+    }
+    c.fillStyle = '#d3e2e7'
+    c.textAlign = 'center'
+    c.font = '900 2.45px Impact, sans-serif'
+    for (const z of [-9, 1, 9]) {
+      c.fillText('12', 0, z, 2.61)
+      for (let k = 0; k < 2; k++) {
+        c.beginPath()
+        c.moveTo(0, z - 3.54 + k * 0.51)
+        c.lineTo(0.96, z - 2.86 + k * 0.51)
+        c.lineTo(0, z - 3.14 + k * 0.51)
+        c.lineTo(-0.96, z - 2.86 + k * 0.51)
+        c.fill()
+      }
+    }
+    c.globalCompositeOperation = 'destination-out'
+    for (let j = 0; j < 24000; j++)
+      c.fillRect(rand() * 15 - 7.5, rand() * 40 - 20, rand() * 0.1, rand() * 0.24)
+    c.globalCompositeOperation = 'source-over'
+    c.fillStyle = '#020710'
+    for (let b of boxes) {
+      c.shadowColor = '#030716'
+      c.shadowBlur = 42
+      c.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d)
+      c.shadowBlur = 14
+      c.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d)
+    }
+  })
+  deck.repeat.set(7.21, 7.21)
+  const ground = new T.Mesh(
+    new T.PlaneGeometry(40, 40),
+    new T.MeshPhongMaterial({
+      map: deck,
+      bumpMap: deck,
+      bumpScale: 0.061,
+      shininess: 47,
+      specular: 0x697b94,
+      color: 0x7d8ca0,
+    })
+  )
+  ground.rotation.x = -half
+  ground.receiveShadow = true
+  scene.add(ground)
+  function floorLayer(map, opacity, mode) {
+    const m = new T.Mesh(
+      new T.PlaneGeometry(40, 40),
+      new T.MeshBasicMaterial({
+        map,
+        transparent: true,
+        opacity,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        blending: mode,
+      })
+    )
+    m.position.y = 0.008
+    m.rotation.x = -half
+    m.renderOrder = 1
+    scene.add(m)
+    return m
+  }
+  floorLayer(paint, 0.65, T.NormalBlending)
+  const pools = canvas(1024, (c, size) => {
+    c.scale(size / 40, size / 40)
+    c.translate(20, 20)
+    function glow(x, z, color, w, h) {
+      c.save()
+      c.translate(x, z)
+      c.scale(w, h)
+      const g = c.createRadialGradient(0, 0, 0, 0, 0, 1)
+      g.addColorStop(0, color + 'c4')
+      g.addColorStop(0.42, color + '40')
+      g.addColorStop(1, color + '00')
+      c.fillStyle = g
+      c.fillRect(-1, -1, 2, 2)
+      c.restore()
+    }
+    for (const s of stations) glow(s.x, s.z, s.color, 1.95, 2.15)
+    for (let [x, z, c] of [
+      [-5, 4, '#ff3718'],
+      [5, -3, '#17caff'],
+      [-4.8, -5.1, '#ff1615'],
+      [-12, 6, '#26c8fd'],
+      [12, -8, '#ff3821'],
+      [2.7, 14, '#ff4312'],
+    ]) {
+      glow(x, z, c, 3.4, 2.67)
+      glow(x, z + 1.84, c, 0.57, 4.52)
+    }
+    c.globalCompositeOperation = 'destination-out'
+    for (let j = 0; j < 20000; j++)
+      c.fillRect(rand() * 38 - 19, rand() * 38 - 19, 0.45 + 1.71 * rand(), 0.04 * rand())
+  })
+  const staticGlow = floorLayer(pools, 0.44, T.AdditiveBlending)
+  const film = rainFilm(scene, deck)
+  // Drainage grates flanking the centre lane.
+  for (let x of [-3.1, 3.1]) {
+    box(x, 0.004, 0, 0.19, 0.014, 38, black)
+    for (let z = -19; z < 19; z += 0.18) box(x, 0.016, z, 0.19, 0.014, 0.078, zinc)
+  }
+  for (const [mat, list] of batches) {
+    const mesh = reflect(new T.Mesh(mergeGeometries(list), mat))
+    mesh.castShadow = mesh.receiveShadow = mat !== glowMat && mat !== labels && mat !== chainlink
+    list.forEach(g => g.dispose())
+  }
+  batches.clear()
+
+  // Wind-blown rain, batched into one dynamically updated line set.
+  const geometry = new T.BufferGeometry(),
+    rain = new Float32Array(3600 * 6)
+  for (let i = 0; i < rain.length; i += 6) {
+    rain[i] = rand() * 43 - 21.5
+    rain[i + 1] = rand() * 12
+    rain[i + 2] = rand() * 43 - 21.5
+  }
+  geometry.setAttribute('position', new T.BufferAttribute(rain, 3).setUsage(T.DynamicDrawUsage))
+  const drops = new T.LineSegments(
+    geometry,
+    new T.LineBasicMaterial({
+      color: 0xb6ddff,
+      opacity: 0.19,
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    })
+  )
+  drops.frustumCulled = false
+  scene.add(drops)
+  for (let j = 0; j < 12; j++) {
+    const s = new T.Sprite(
+      new T.SpriteMaterial({
+        map: shine,
+        color: 0x5d829e,
+        blending: T.AdditiveBlending,
+        opacity: 0.135,
+        transparent: true,
+        depthWrite: false,
+      })
+    )
+    const a = (2 * PI * j) / 12
+    s.position.set(17.2 * sin(a), 0.83, 17.2 * cos(a))
+    s.scale.set(15, 3.48, 1)
+    scene.add(s)
+    fogPatches.push({ s, x: s.position.x, a })
+  }
+  let flash = 0,
+    next = 7
+  function update(dt, t, camera, audio, quality = 1) {
+    film(t, quality)
+    staticGlow.material.opacity = quality === 0 ? 0.73 : 0.38
+    sky.position.copy(camera.position)
+    for (let i = 0; i < rain.length; i += 6) {
+      const size = 0.22 + 0.013 * (i % 13)
+      rain[i] += dt * 4.3
+      rain[i + 1] -= dt * (11 + size * 10)
+      rain[i + 2] += dt * 0.94
+      if (rain[i] > 21.5) rain[i] -= 43
+      if (rain[i + 1] < 0) rain[i + 1] += 12
+      if (rain[i + 2] > 21.5) rain[i + 2] -= 43
+      rain[i + 3] = rain[i] - 0.33 * size
+      rain[i + 4] = rain[i + 1] + size
+      rain[i + 5] = rain[i + 2] - 0.07 * size
+    }
+    geometry.attributes.position.needsUpdate = true
+    for (const { s, x, a } of fogPatches) s.position.x = x + sin(t * 0.19 + a) * 3.54
+    const pulse = 0.34 + 0.66 * Math.pow(0.5 + 0.5 * sin(t * 4.5), 4)
+    for (const l of strobes) l.material.opacity = pulse
+    emergency.intensity = 18 + 16 * pulse
+    next -= dt
+    if (next < 0) {
+      flash = 0.71
+      next = 11 + rand() * 11
+    }
+    if (flash > 0.38 && flash - dt <= 0.38) audio?.play('thunder', 0.28, 0.6)
+    flash = Math.max(0, flash - dt)
+    const lightning = flash > 0.55 || (flash > 0.32 && flash < 0.4)
+    ambient.intensity = lightning ? 3.5 : 1.56
+    sky.material.color.setScalar(lightning ? 2.45 : 1)
+  }
+  return { boxes, gates, stations, shade, shine, update, sun }
+}
