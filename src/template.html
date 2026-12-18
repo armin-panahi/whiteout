@@ -55,6 +55,27 @@
         <path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17M15 5v17" />
       </symbol>
       <symbol id="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></symbol>
+      <symbol id="volt" viewBox="0 0 24 24"><path d="M14 1 4 14h7l-1 9L21 9h-8Z" /></symbol>
+      <symbol id="drop" viewBox="0 0 24 24">
+        <path d="M12 2C9 6 4 11 4 15a8 8 0 1 0 16 0c0-4-5-9-8-13Zm-3 13h6m-3 3v-6" />
+      </symbol>
+      <symbol id="fast" viewBox="0 0 24 24">
+        <path d="M2 8h6M1 12h5m-3 4h5M9 5a8.6 8.6 0 1 1 0 14m6-12v5l-3 2" />
+      </symbol>
+      <symbol id="shield" viewBox="0 0 24 24">
+        <path d="m12 2 9 3v6c0 5-5 9-9 11-4-2-9-6-9-11V5Zm-4 9 3 3 5-5" />
+      </symbol>
+      <symbol id="shoe" viewBox="0 0 24 24">
+        <path d="M5 6h5l2 5 5 2q5-1 5 6H2l1-5m1-4h3m-6 0h1m1 6h18" />
+      </symbol>
+      <symbol id="ice" viewBox="0 0 24 24">
+        <path
+          d="M12 1v22M9 4l3 2 3-2m-6 16 3-2 3 2M2 6l20 12M3 10l4-1V5m14 9-4 1v4M2 18 22 6M3 14l4 1v4m14-9-4-1V5"
+        />
+      </symbol>
+      <symbol id="heart" viewBox="0 0 24 24">
+        <path d="m12 21-9-9C-2 5 7 0 12 6c5-6 14-1 9 6Zm-4-9h2l2-3 2 6 2-3" />
+      </symbol>
     </svg>
     <canvas id="view"></canvas>
     <section id="front">
@@ -124,6 +145,7 @@
           <svg><use href="#plus" /></svg>
           <span id="hp">100</span>
         </div>
+        <div id="traits"></div>
         <div class="bar"><i></i></div>
       </div>
       <div id="weapon">
@@ -199,6 +221,10 @@
           <button class="primary" id="newRun">شروع از موج اول</button>
           <button class="return">بازگشت</button>
         </div>
+        <div id="rewards" hidden>
+          <p id="rewardLead"></p>
+          <div id="options"></div>
+        </div>
         <div id="settings" hidden>
           <label>
             بلندی صدا
@@ -227,10 +253,7 @@
           <button class="return primary">بازگشت</button>
         </div>
         <div id="help" hidden>
-          <p>
-            تا جایی که می‌توانی در برابر موج‌های زامبی دوام بیاور. با هدشات امتیاز بیشتری می‌گیری. چند ثانیه
-            از ضربه‌ها دور بمان تا سلامتی‌ات برگردد.
-          </p>
+          <p>در پایان موج‌های فرد یک توانایی انتخاب کن.</p>
           <div id="keys">
             <label>
               حرکت و دویدن
@@ -282,6 +305,7 @@
         </div>
         <div id="pause" hidden>
           <p id="runInfo"></p>
+          <div id="owned"></div>
           <button id="resume" class="primary">ادامهٔ بازی</button>
           <button data-panel="help">راهنمای بازی</button>
           <button data-panel="settings">تنظیمات</button>

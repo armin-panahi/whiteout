@@ -23,7 +23,7 @@ export function choices(owned, wave) {
   return pool.slice(0, 3)
 }
 export function snapshot(game) {
-  const { wave, points, maxHealth, kills, heads, power, gun, grenades, inventory, time } = game
+  const { wave, points, maxHealth, kills, heads, power, gun, grenades, inventory, usedRevive, time } = game
   return {
     wave,
     points,
@@ -33,8 +33,10 @@ export function snapshot(game) {
     power,
     gun,
     grenades,
+    usedRevive,
     time,
     inventory: JSON.parse(JSON.stringify(inventory)),
+    perks: [...game.perks],
   }
 }
 const slot = arena => 'whiteout-run-v1-' + arena
@@ -60,6 +62,8 @@ export function readCheckpoint(arena) {
       ![c.kills, c.points, c.heads, c.power, c.grenades].every(valid) ||
       c.power > 3 ||
       c.grenades > 4 ||
+      !Array.isArray(c.perks) ||
+      !c.perks.every(p => Object.hasOwn(perks, p)) ||
       !c.inventory.rifle ||
       !c.inventory.pistol ||
       !Object.hasOwn(c.inventory, c.gun)

@@ -1,6 +1,6 @@
 import { Game } from './game.js'
 import { Sound } from './sound.js'
-import { arenas, checkpoint, readCheckpoint, fa } from './progression.js'
+import { arenas, checkpoint, readCheckpoint, perks, fa } from './progression.js'
 
 const $ = id => document.getElementById(id)
 const audio = new Sound()
@@ -51,6 +51,7 @@ const titles = {
   results: 'پایان بازی',
   error: 'اجرای بازی ممکن نیست',
   maps: 'انتخاب نقشه',
+  rewards: 'انتخاب توانایی',
   confirm: 'بازی تازه',
 }
 function refreshMenu() {
@@ -137,7 +138,7 @@ function dialog(id) {
   panel = id
   for (const key in titles) $(key).hidden = key !== id
   $('overlay').hidden = !id
-  $('back').hidden = ['results', 'error'].includes(id)
+  $('back').hidden = ['results', 'error', 'rewards'].includes(id)
   $('front').inert = !!id
   $('heading').textContent = titles[id] || ''
   if (id) $(id).querySelector('button,input,select')?.focus({ preventScroll: true })
@@ -145,7 +146,7 @@ function dialog(id) {
   document.querySelector('.panel').scrollTop = 0
 }
 function close() {
-  if (!panel || panel === 'results') return
+  if (!panel || panel === 'results' || panel === 'rewards') return
   if (panel === 'pause') resume()
   else if (panel === 'error') quit()
   else if (panel === 'confirm') dialog('maps')
@@ -199,6 +200,14 @@ function pause() {
   if (state !== 'playing') return
   $('runInfo').textContent =
     arenas[game.arena] + '  ·  موج ' + fa(game.wave) + (game.saved ? '  ·  ذخیره در ابتدای موج' : '')
+  $('owned').replaceChildren()
+  for (const key of game.perks) {
+    const item = document.createElement('span')
+    item.style.color = perks[key][3]
+    item.textContent = perks[key][0]
+    if (key === 'revive' && game.usedRevive) item.style.textDecoration = 'line-through'
+    $('owned').append(item)
+  }
   state = 'paused'
   release()
   audio.pause(true)
@@ -211,6 +220,37 @@ function resume() {
   dialog('')
   capture()
   lastTime = performance.now()
+}
+function reward(keys) {
+  state = 'reward'
+  release()
+  audio.pause(true)
+  $('rewardLead').textContent =
+    'موج ' + fa(game.wave) + ' را پشت سر گذاشتی. یک توانایی برای ادامهٔ این دور بردار.'
+  $('options').replaceChildren()
+  for (const [i, key] of keys.entries()) {
+    const [label, body, icon, color] = perks[key]
+    const button = document.createElement('button')
+    button.style.setProperty('--tone', color)
+    button.innerHTML =
+      '<svg><use href="#' +
+      icon +
+      '"/></svg><b>' +
+      label +
+      '</b><small>' +
+      body +
+      '</small><kbd>' +
+      (i + 1) +
+      '</kbd>'
+    button.onclick = () => {
+      if (state !== 'reward') return
+      state = 'paused'
+      resume()
+      game.pick(key)
+    }
+    $('options').append(button)
+  }
+  dialog('rewards')
 }
 function finish({ wave, kills, heads, arena, time }) {
   state = 'dead'
@@ -250,7 +290,7 @@ async function start(fresh = false) {
     audio.start()
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     if (!game?.armed) {
-      game = new Game(audio, opts, input, finish)
+      game = new Game(audio, opts, input, finish, reward)
       await game.prepare()
     }
     await game.selectArena(opts.arena)
@@ -281,6 +321,10 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('contextmenu', e => e.preventDefault())
 window.addEventListener('keydown', e => {
   if (e.ctrlKey || e.altKey || e.metaKey) return
+  if (state === 'reward' && /^Digit[123]$/.test(e.code) && !e.repeat) {
+    $('options').children[Number(e.code[5]) - 1]?.click()
+    return
+  }
   if (e.code === 'Escape') {
     if (e.repeat) return
     if (state === 'playing') pause()

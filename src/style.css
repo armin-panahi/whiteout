@@ -663,17 +663,20 @@ nav button:not(.primary) {
   color: #ed4c35;
   margin-left: -0.4em;
 }
-.panel:has(#maps:not([hidden])) {
+.panel:has(#maps:not([hidden])),
+.panel:has(#rewards:not([hidden])) {
   width: min(900px, 90vw);
   font-size: clamp(16px, 2.4vh, 24px);
 }
-.mapGrid {
+.mapGrid,
+#options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1em;
   margin-top: 1.6em;
 }
-.mapGrid button button {
+.mapGrid button,
+#options button {
   margin: 0;
   position: relative;
   overflow: hidden;
@@ -735,9 +738,76 @@ nav button:not(.primary) {
   color: #fab597;
   margin-top: 1em;
 }
+#options {
+  display: flex;
+}
+#options button {
+  --tone: #ef854a;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: flex-start;
+  flex: 1;
+  min-height: 12.3em;
+  height: auto;
+  padding: 1.15em 0.9em 0.7em;
+  background: linear-gradient(140deg, #19262ced, #09151df2);
+  border: 1px solid #91a4ac4d;
+  border-top: 3px solid var(--tone);
+}
+#options svg {
+  width: 2.1em;
+  height: 2.1em;
+  color: var(--tone);
+  stroke-width: 1.5;
+  margin-bottom: 1.1em;
+}
+#options kbd {
+  position: absolute;
+  left: 1.3em;
+  top: 1.3em;
+  border: 1px solid #94acb596;
+  color: var(--tone);
+  padding: 0.13em 0.6em;
+  font: 700 0.8em Barlow;
+}
+#options b {
+  font-size: 1.13em;
+  color: var(--tone);
+}
+#options small {
+  display: block;
+  color: #deebee;
+  font-size: 0.8em;
+  margin-top: 0.4em;
+  line-height: 1.72;
+}
+#options button:hover,
+#options button:focus-visible {
+  border-color: var(--tone);
+  outline: none;
+  background: linear-gradient(140deg, #2c404beb, #101e29f5);
+}
 #runInfo,
 #summary {
   color: #acd3df;
+}
+#owned {
+  display: flex;
+  gap: 0.45em 1em;
+  flex-wrap: wrap;
+  font-size: 0.85em;
+}
+#traits {
+  position: absolute;
+  bottom: 100%;
+  display: flex;
+  gap: 0.32em;
+  filter: drop-shadow(0 1px 3px #011);
+}
+#traits svg {
+  width: 1.26em;
+  height: 1.26em;
 }
 #bearing {
   position: absolute;
@@ -769,14 +839,45 @@ nav button:not(.primary) {
   .mapGrid button {
     aspect-ratio: 1.85;
   }
+  #options {
+    flex-direction: column;
+    gap: 0.8em;
+  }
+  #options button {
+    min-height: 0;
+    padding: 1em 4.1em 0.82em 1.2em;
+    flex: auto;
+  }
+  #options svg {
+    position: absolute;
+    right: 1em;
+    top: 1.4em;
+  }
+  #options small {
+    margin-top: 0.2em;
+  }
+}
+@media (pointer: coarse) {
+  #options kbd {
+    display: none;
+  }
 }
 @media (max-height: 550px) and (orientation: landscape) {
-  .panel:has(#maps:not([hidden])) {
+  .panel:has(#maps:not([hidden])),
+  .panel:has(#rewards:not([hidden])) {
     width: min(80vw, 117vh);
     font-size: clamp(13px, 3.8vh, 19px);
   }
-  .mapGrid {
+  .mapGrid,
+  #options {
     margin-top: 0.8em;
+  }
+  #options button {
+    padding: 0.75em;
+    min-height: 10em;
+  }
+  #options svg {
+    margin-bottom: 0.55em;
   }
   #round {
     top: 29%;

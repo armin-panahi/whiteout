@@ -2,7 +2,8 @@ import * as T from 'three'
 import { Arms } from './arms.js'
 import { buildWorld } from './world.js'
 import { buildHarbor } from './harbor.js'
-import { fa, snapshot, checkpoint } from './progression.js'
+import { CombatFX, slamRange } from './combat-fx.js'
+import { perks, choices, fa, snapshot, checkpoint } from './progression.js'
 import { Navigation } from './nav.js'
 import { prepareUndead, createUndead } from './undead.js'
 
@@ -78,11 +79,12 @@ const controls = ['rifle', 'pistol', 'shotgun']
 const mark2 = n => String(n).padStart(2, '0')
 
 export class Game {
-  constructor(audio, opts, input, end) {
+  constructor(audio, opts, input, end, reward) {
     this.audio = audio
     this.opts = opts
     this.input = input
     this.end = end
+    this.reward = reward
     this.maps = new Map()
     this.camera = new T.PerspectiveCamera(opts.angle, 1, 0.038, 135)
     this.camera.rotation.order = 'YXZ'
@@ -140,7 +142,8 @@ export class Game {
       const hulls = world.boxes.map(
         ({ x, z, w, d, h }) => new T.Box3(vec(x - w / 2, 0, z - d / 2), vec(x + w / 2, h, z + d / 2))
       )
-      this.maps.set(arena, { arena, world, scene, nav, hulls })
+      const fx = new CombatFX(scene)
+      this.maps.set(arena, { arena, world, scene, nav, hulls, fx })
     }
     this.clearActors()
     Object.assign(this, this.maps.get(arena))
@@ -177,6 +180,11 @@ export class Game {
   }
   reset(saved = null) {
     this.clearActors()
+    this.fx.reset()
+    this.perks = new Set()
+    this.pickDue = false
+    this.usedRevive = false
+    this.arcHits = 0
     this.healDelay = 0
     this.saved = false
     this.hitBearing = 0
@@ -231,8 +239,9 @@ export class Game {
     this.burst.intensity = 0
     this.arms.sinceShot = 10
     if (saved) {
-      for (const field of ['maxHealth', 'points', 'kills', 'heads', 'power', 'gun', 'grenades'])
+      for (const field of ['maxHealth', 'points', 'kills', 'heads', 'power', 'gun', 'grenades', 'usedRevive'])
         this[field] = saved[field]
+      this.perks = new Set(saved.perks)
       this.inventory = JSON.parse(JSON.stringify(saved.inventory))
       this.health = this.maxHealth
       this.wave = saved.wave - 1
@@ -309,6 +318,7 @@ export class Game {
       corpse: 0,
       groan: random() * 3 + 0.1,
       cool: 0,
+      slow: 0,
     })
     e.shadow.scale.setScalar(scale)
     e.shadow.position.set(x, 0.023, z)
@@ -324,13 +334,19 @@ export class Game {
   }
   pain(e, amount = e.kind === 'brute' ? 45 : e.kind === 'runner' ? 21 : 28) {
     if (this.invincible > 0 || this.ending) return
-    this.health = max(0, this.health - Math.round(amount))
+    this.health = max(0, this.health - Math.round(amount * (this.perks.has('armor') ? 0.75 : 1)))
     this.hitBearing = Math.atan2(e.pos.x - this.p.x, this.p.z - e.pos.z)
     this.invincible = 0.54
     this.damage = 1
     this.healDelay = 4.5
     this.audio.play('hurt')
-    if (!this.health) this.ending = true
+    if (!this.health && this.perks.has('revive') && !this.usedRevive) {
+      this.usedRevive = true
+      this.invincible = 3
+      this.health = this.maxHealth
+      this.tip('فرصت دوم  ·  ۳ ثانیه محافظت', 2.8)
+      this.audio.play('rescue')
+    } else if (!this.health) this.ending = true
   }
   animateHorde(dt) {
     const p = this.p
@@ -377,7 +393,8 @@ export class Game {
           e.cool = 0.39
         }
       }
-      const speed = (1 - e.hit * 0.64) * e.speed * (e.attack ? 0.21 : 1)
+      e.slow = max(0, e.slow - dt)
+      const speed = (1 - e.hit * 0.64) * e.speed * (e.attack ? 0.21 : 1) * (e.slow ? 0.5 : 1)
       let vx = dir.x * speed,
         vz = dir.z * speed
       if (d < 0.89) {
@@ -415,10 +432,21 @@ export class Game {
         this.points += 200
         this.audio.play('pickup')
         this.tip('پایان موج  ‌ +۲۰۰ امتیاز', 2.45)
+        this.pickDue = this.wave % 2 === 1 && this.perks.size < Object.keys(perks).length
       }
       this.intermission -= dt
+      if (this.pickDue && this.intermission < 6.45 && !this.ending) {
+        this.pickDue = false
+        this.reward(choices(this.perks, this.wave))
+      }
       if (this.intermission <= 0) this.begin()
     }
+  }
+  pick(key) {
+    if (!perks[key] || this.perks.has(key)) return
+    this.perks.add(key)
+    this.audio.play('choose')
+    this.tip(perks[key][0] + ' فعال شد', 1.8)
   }
   drop(pos) {
     const mesh = new T.Mesh(this.bonuses, this.bonusMat)
@@ -508,7 +536,7 @@ export class Game {
     if (key === 'KeyR') this.load()
     if (key === 'KeyE') this.buy()
     if (key === 'Space' && this.grounded) {
-      this.vy = 6.28
+      this.vy = this.perks.has('stride') ? 7.02 : 6.28
       this.grounded = false
     }
     if (key === 'KeyV' && !this.melee && !this.swapping) {
@@ -559,7 +587,7 @@ export class Game {
     this.ads = mix(this.ads, aim ? 1 : 0, 16, dt)
     this.sprint = mix(this.sprint, run ? 1 : 0, 10, dt)
     this.walk = mix(this.walk, min(1, len), 11, dt)
-    const step = (dt * (run ? 6.55 : aim ? 2.31 : 4.15)) / max(1, len)
+    const step = (dt * (run ? 6.55 : aim ? 2.31 : 4.15) * (this.perks.has('stride') ? 1.18 : 1)) / max(1, len)
     this.nav.move(
       this.p,
       (side * cos(this.yaw) - forward * sin(this.yaw)) * step,
@@ -639,9 +667,10 @@ export class Game {
     this.particles.instanceMatrix.needsUpdate = true
     if (this.particles.instanceColor) this.particles.instanceColor.needsUpdate = true
   }
-  hit(e, amount, head, point) {
+  hit(e, amount, head, point, bullet = false) {
     if (e.hp <= 0) return
     const dead = (e.hp -= this.instant > 0 ? 1e6 : amount * (1 + this.power * 0.48)) <= 0
+    if (bullet && this.perks.has('frost')) e.slow = 2
     this.debris(point, true, dead ? 22 : 8)
     this.markerTimer = dead ? 0.27 : 0.16
     $('marker').style.color = dead ? '#ff3e21' : '#fff'
@@ -653,9 +682,31 @@ export class Game {
       if (head) this.heads++
       const reward = (head ? 150 : 100) + (e.kind === 'brute' ? 100 : 0)
       this.points += reward
+      if (this.perks.has('drain') && !this.ending) this.health = min(this.maxHealth, this.health + 6)
+      if (head && this.perks.has('marksman')) {
+        const inv = this.inventory[this.gun]
+        inv.rounds = min(guns[this.gun].mag, inv.rounds + 2)
+      }
       this.scoreTimer = 0.92
       set('bonus', (head ? 'هدشات' : 'کشتار') + '  +' + reward)
       if (this.kills % 9 === 0) this.drop(e.pos)
+    }
+    if (bullet && this.perks.has('surge') && ++this.arcHits % 4 === 0) {
+      const nearby = this.enemies
+        .filter(
+          v =>
+            v !== e &&
+            v.hp > 0 &&
+            dist(e.pos, v.pos) < 5 &&
+            this.nav.sweep(e.pos, v.pos.x - e.pos.x, v.pos.z - e.pos.z, 0, 1.15)
+        )
+        .sort((a, b) => dist(a.pos, e.pos) - dist(b.pos, e.pos))
+        .slice(0, 2)
+      if (nearby.length) {
+        this.fx.arc(point, nearby)
+        this.audio.play('shockwave', 0, 0.23)
+        for (const v of nearby) this.hit(v, 94, false, v.pos.clone().add(vec(0, 1, 0)))
+      }
     }
   }
   strike() {
@@ -719,7 +770,7 @@ export class Game {
         this.blast.intensity = 108
         this.debris(pos, false, 42)
         this.audio.play('explosion', 0, 0.9)
-        const mult = 1
+        const mult = this.perks.has('impact') ? 1.3 : 1
         for (const e of this.enemies) {
           const d = dist(e.pos, pos)
           if (
@@ -782,7 +833,7 @@ export class Game {
         head = !!hs
       }
       ray.at(best, at)
-      if (victim) this.hit(victim, spec.dmg * (head ? 3.25 : 1), head, at)
+      if (victim) this.hit(victim, spec.dmg * (head ? 3.25 : 1), head, at, true)
       else if (best < 50) this.debris(at, false, 4)
     }
     this.recoil += spec.recoil * (1 - 0.42 * this.ads)
@@ -797,7 +848,7 @@ export class Game {
     this.kick = mix(this.kick, 0, 14, dt)
     this.burst.intensity = max(0, this.burst.intensity - 125 * dt)
     if (this.swapping) {
-      this.swapping += dt / 0.42
+      this.swapping += dt / (0.42 * (this.perks.has('quick') ? 0.65 : 1))
       if (this.swapping >= 0.5 && this.switchTo) {
         this.gun = this.switchTo
         this.switchTo = null
@@ -816,7 +867,7 @@ export class Game {
     const spec = guns[this.gun],
       inv = this.inventory[this.gun]
     if (this.reload) {
-      this.reload += dt / spec.reload
+      this.reload += dt / (spec.reload * (this.perks.has('quick') ? 0.65 : 1))
       if (this.reload >= 1) {
         const add = min(spec.mag - inv.rounds, inv.stock)
         inv.stock -= add
@@ -877,7 +928,7 @@ export class Game {
       const d = dist(e.pos, this.p)
       const k = min(7, 142 / max(0.01, d))
       c.beginPath()
-      c.fillStyle = e.kind === 'brute' ? '#ffae32' : '#ff3929'
+      c.fillStyle = e.kind === 'brute' ? '#ffae32' : e.slow ? '#a4efff' : '#ff3929'
       c.arc((e.pos.x - this.p.x) * k, (e.pos.z - this.p.z) * k, 7, 0, 2 * PI)
       c.fill()
     }
@@ -902,6 +953,13 @@ export class Game {
     const inv = this.inventory[this.gun]
     $('bearing').style.opacity = this.damage
     $('bearing').style.transform = 'rotate(' + (this.hitBearing + this.yaw) + 'rad)'
+    const active = [...this.perks].filter(key => key !== 'revive' || !this.usedRevive)
+    if ($('traits').dataset.ids !== active.join()) {
+      $('traits').dataset.ids = active.join()
+      $('traits').innerHTML = active
+        .map(key => '<svg style="color:' + perks[key][3] + '"><use href="#' + perks[key][2] + '"/></svg>')
+        .join('')
+    }
     set('points', this.points.toLocaleString('en-US'))
     set('kills', this.kills)
     set('grenades', this.grenades)
@@ -999,6 +1057,7 @@ export class Game {
     this.ordnance(dt)
     this.supplies(dt)
     this.particlesStep(dt)
+    this.fx.step(dt, this.time, null)
     this.world.update(dt, this.time, this.camera, this.audio, this.opts.quality)
     this.hud()
     this.render(dt)
