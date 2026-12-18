@@ -500,6 +500,116 @@ export async function buildHarbor(scene) {
         cable(-16.5, 8.43 + j * 0.34, -19.01, 16.5, 8.47 + j * 0.33, -19.04, 1.58 + j * 0.7)
       cable(16.5, 8.43, -19.01, 18.99, 8.43, -16.5, 0.58)
     })
+  // Containers and refrigerated modules are distinct cover silhouettes.
+  function freight(x, z, a, id, hot = false, stack = false) {
+    local(x, z, a, () => {
+      block(0, 0, 6.5, 2.67, stack ? 5.42 : 2.71)
+      for (let k = 0; k <= (stack ? 1 : 0); k++) {
+        const dy = 2.71 * k,
+          isRed = k ? !hot : hot
+        const base = isRed ? 0xffb5aa : 0x467c98,
+          trim = isRed ? 0x8c2c20 : 0x214158
+        box(0, dy + 1.36, 0, 6.32, 2.63, 2.46, base, isRed ? cargo : plate, 2.7)
+        for (const s of [-1, 1]) {
+          for (let i = 0; i < 21; i++) box(-2.95 + i * 0.295, dy + 1.35, s * 1.24, 0.094, 2.54, 0.07, trim)
+          for (const y of [0.1, 2.62]) box(0, dy + y, s * 1.24, 6.46, 0.16, 0.17, trim)
+          for (const j of [-1, 1]) box(j * 3.15, dy + 1.35, s * 1.22, 0.16, 2.68, 0.22, trim)
+          for (let j = -1; j < 1.1; j += 0.65)
+            pipe(s * 3.22, dy + 0.09, j, s * 3.22, dy + 2.62, j, 0.044, zinc)
+          for (let y of [0.09, 0.93, 2.56]) box(3.212 * s, dy + y, 0, 0.13, 0.11, 2.5, iron)
+          for (let j = 0; j < 3; j++) box(3.24 * s, dy + 1.8 - 0.22 * j, 0.84, 0.12, 0.14, 0.53, black)
+          label(0, dy + 1.44, s * 1.284, 3.45, 0.95, k ? 'R–08' : id, signs.white, '', s > 0 ? 0 : PI)
+          label(2.42 * s, dy + 2.18, s * 1.287, 1.02, 0.34, '29  T', '#111a21', signs.yellow, s > 0 ? 0 : PI)
+          box(2.93, dy + 2.59, s * 1.34, 0.32, 0.07, 0.07, orange, glowMat)
+        }
+      }
+    })
+  }
+  freight(-7.75, -1.7, 0, 'N–47', false, true)
+  freight(-14.18, -9.6, half, 'D–31', true)
+  freight(-6.8, 12.85, 0, 'T–92', true)
+  freight(7.84, -1.15, half, 'S–20')
+  freight(9.2, -11.64, 0, 'K–05', true)
+  freight(11.62, 9.64, 0, 'A–53', false, true)
+  freight(-6.96, -11.15, half, 'N–64')
+
+  // Abandoned lift truck with a black roll cage, mast and hydraulic pistons.
+  local(-5.41, 3.54, 0, () => {
+    block(0, 0, 2.14, 3.44, 2.67)
+    block(0, -2.16, 1.82, 0.91, 0.35)
+    box(0, 0.64, 0.04, 1.95, 0.64, 2.9, iron)
+    box(0, 0.91, 0.81, 1.91, 0.89, 1.56, 0xffb335, plate)
+    box(0, 1.4, 0.74, 2, 0.17, 1.77, orange)
+    box(0, 0.52, 1.57, 2, 0.22, 0.21, black)
+    box(0, 0.99, 1.61, 1.76, 0.39, 0.08, black)
+    for (let i = 0; i < 4; i++) box(0, 0.86 + 0.083 * i, 1.67, 0.88, 0.033, 0.06, zinc)
+    box(0, 1.58, 0.26, 1.02, 1.04, 0.23, black)
+    box(0, 1.12, -0.15, 1.04, 0.16, 0.96, black)
+    pipe(0.21, 1, -0.82, 0.21, 1.65, -0.67, 0.072, black)
+    for (const dir of [-1, 1]) {
+      const x = dir * 0.91
+      for (const z of [-1, 0.98]) {
+        pipe(x * 0.73, 0.43, z, x * 1.17, 0.43, z, 0.43, black, plain, 24)
+        pipe(x, 0.43, z, x * 1.18, 0.43, z, 0.29, iron, plain, 16)
+        pipe(x, 0.43, z, x * 1.2, 0.43, z, 0.17, orange, plain, 12)
+      }
+      for (const z of [-0.98, 0.83]) box(x, 1.84, z, 0.126, 1.6, 0.118, black)
+      box(x * 0.77, 1.56, -1.47, 0.19, 3.12, 0.25, iron)
+      box(x * 0.91, 1.52, -1.47, 0.086, 2.92, 0.1, zinc)
+      pipe(x * 0.52, 0.31, -1.29, x * 0.52, 2.95, -1.29, 0.072, zinc)
+      box(x * 0.66, 0.23, -2.02, 0.16, 0.099, 1.22, zinc)
+      box(x * 0.77, 0.99, 1.68, 0.29, 0.26, 0.061, alarm, glowMat)
+      halo(x * 0.77, 1, 1.81, 0xff1908, 2.34)
+      box(x, 1.09, -0.42, 0.156, 0.37, 1.39, orange)
+    }
+    for (let j = 0; j < 4; j++) box(0, 0.83 + 0.64 * j, -1.46, 1.43, 0.118, 0.24, iron)
+    box(0, 2.59, 0, 2, 0.18, 2.32, black)
+    box(0, 2.67, 0, 2.07, 0.078, 2.38, orange)
+    beacon(0.58, 2.74, 0.81)
+    label(0, 0.61, 1.707, 0.8, 0.21, 'F–32', signs.white, '#131d23')
+  })
+  function crates(x, z, n = 1) {
+    local(x, z, 0, () => {
+      block(0, 0, 1.86, 1.51, n * 0.93)
+      for (let j = 0; j < n; j++) {
+        const y = 0.93 * j
+        box(0, y + 0.47, 0, 1.77, 0.89, 1.44, 0x8294a0, plate)
+        for (let l of [0.06, 0.78, 0.85]) box(0, y + l, 0, 1.85, 0.092, 1.5, black)
+        for (const s of [-1, 1]) {
+          for (let u of [-0.68, 0.68]) {
+            box(u, y + 0.45, 0.726 * s, 0.137, 0.85, 0.063, iron)
+            box(u, y + 0.75, 0.759 * s, 0.11, 0.21, 0.062, zinc)
+          }
+          box(0, y + 0.54, 0.756 * s, 0.51, 0.14, 0.044, black)
+          box(0, y + 0.54, 0.784 * s, 0.4, 0.05, 0.021, zinc)
+          box(0.91 * s, y + 0.5, 0, 0.063, 0.17, 0.81, iron)
+          box(0.92 * s, y + 0.83, 0, 0.061, 0.092, 0.52, orange)
+        }
+      }
+    })
+  }
+  crates(4.29, 5.92)
+  crates(6.18, 5.92, 2)
+  crates(-4.52, -8.77)
+  crates(-15.45, -4.37, 2)
+  crates(-9.78, 10.76)
+  crates(10.46, -5.7, 2)
+  crates(6.66, -13.75)
+  crates(15.56, 12.07)
+  crates(-3.78, 14.23, 2)
+  function barrels(x, z) {
+    block(x, z, 1.6, 0.83, 1.08)
+    for (let d of [-0.4, 0.4]) {
+      pipe(x + d, 0.02, z, x + d, 1.06, z, 0.38, 0xc95237, plate, 18)
+      for (let y of [0.06, 0.39, 0.76, 1.05])
+        pipe(x + d, y - 0.029, z, x + d, y + 0.03, z, 0.398, iron, plain, 18)
+      pipe(x + d, 0.48, z, x + d, 0.66, z, 0.391, orange, plain, 18)
+      pipe(x + d + 0.24, 1.06, z, x + d + 0.24, 1.12, z, 0.051, black)
+    }
+  }
+  barrels(-8.04, 1.91)
+  barrels(12.32, 3.16)
+  barrels(-11.39, -14.77)
   function station(x, z, a, id, labelText, color) {
     local(x, z, a, () => {
       block(0, 0, 1.77, 1.04, 1.29)
