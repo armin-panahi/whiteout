@@ -16,6 +16,7 @@ const notices = ['three', '@fontsource/barlow-condensed', '@fontsource/vazirmatn
   .map(p => p + '\n' + text('node_modules/' + p + '/LICENSE'))
   .join('\n\n')
 const page = text('src/template.html')
+  .replace('@version', JSON.parse(text('package.json')).version)
   .replace('/*STYLES*/', () => text('src/style.css'))
   .replace(/@brand\((icon|whiteout)\)/g, (_, name) => asset('assets/brand/' + name + '.svg', 'image/svg+xml'))
   .replace('@touchIcon', () => asset('assets/brand/icon.png', 'image/png'))
