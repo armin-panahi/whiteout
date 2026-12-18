@@ -319,6 +319,223 @@ input[type="checkbox"] {
 input[type="range"] {
   touch-action: none;
 }
+#hud {
+  font-size: var(--h);
+  text-shadow: 0 2px 0.2em #020407;
+  pointer-events: none;
+}
+#vignette {
+  background:
+    radial-gradient(ellipse at 50% 49%, transparent 42%, #04101d18 65%, #00050c80 105%),
+    linear-gradient(to bottom, #04101c6e, transparent 19%, transparent 79%, #02060e78);
+}
+#damage {
+  opacity: 0;
+  background: radial-gradient(ellipse, #74060800 20%, #73050550 48%, #990005db 84%, #410100);
+}
+#radar {
+  position: absolute;
+  top: 3.4%;
+  left: 2.55%;
+  width: 8.45em;
+  height: 8.45em;
+  filter: drop-shadow(0 2px 6px #0007);
+}
+#top,
+#round,
+#action,
+#hint,
+#cross,
+#marker {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  white-space: nowrap;
+}
+#top {
+  top: 3%;
+  transform: translateX(-50%);
+  line-height: 1.25;
+}
+#top div {
+  font-size: 1.14em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+}
+#top div:before,
+#top div:after {
+  content: "";
+  width: 2em;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #f3432c);
+}
+#top div:after {
+  transform: scaleX(-1);
+}
+#wave {
+  font-size: 1.65em;
+  color: #ff563b;
+}
+#left {
+  display: block;
+  color: #e1eaf2;
+}
+#score,
+#weapon,
+#health {
+  position: absolute;
+}
+#score {
+  right: 3.2%;
+  top: 3.8%;
+  text-align: right;
+}
+#score b {
+  color: #ffd697;
+  font-size: 1.6em;
+  margin-right: 0.17em;
+}
+#score small {
+  font-size: 1.2em;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.32em;
+}
+#score svg {
+  width: 0.97em;
+}
+#health {
+  bottom: 5.4%;
+  left: 3.4%;
+}
+#health > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 0.38em;
+}
+#health svg {
+  width: 1.53em;
+  height: 1.53em;
+  filter: drop-shadow(0 2px 3px #0007);
+}
+#hp {
+  font-size: 2.3em;
+  line-height: 1.4;
+}
+.bar {
+  width: 10.8em;
+  height: 0.48em;
+  background: #10181ccc;
+  mask: repeating-linear-gradient(90deg, black 0 8.6%, transparent 8.6% 10%);
+}
+.bar i {
+  display: block;
+  background: currentColor;
+  height: 100%;
+}
+#weapon {
+  right: 3.2%;
+  bottom: 4.7%;
+  text-align: right;
+  line-height: 1.05;
+}
+#name {
+  font-size: 1.1em;
+  letter-spacing: 0.1em;
+}
+.equipment {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.22em;
+}
+.equipment svg {
+  transform: rotate(22deg);
+  width: 1em;
+}
+.equipment b {
+  padding-right: 0.44em;
+  margin-right: 0.24em;
+  border-right: 1px solid #eee6;
+}
+#reserve {
+  font-size: 1.47em;
+  color: #dfe4ea;
+}
+#weapon span {
+  font-size: 1.8em;
+  margin: 0 0.12em;
+  color: #ec452d;
+}
+#ammo {
+  font-size: 3.15em;
+}
+#cross,
+#marker {
+  top: 50%;
+  --gap: 0.36em;
+}
+#cross i,
+#marker i {
+  position: absolute;
+  border-radius: 1px;
+  width: 2px;
+  height: 0.44em;
+  background: currentColor;
+  transform: translate(-50%, -50%) rotate(var(--angle, 0deg)) translateY(calc(0.21em + var(--gap)));
+  box-shadow: 0 0 2px #16191c;
+}
+i:nth-child(2) {
+  --angle: 90deg;
+}
+i:nth-child(3) {
+  --angle: 180deg;
+}
+i:nth-child(4) {
+  --angle: 270deg;
+}
+#marker {
+  transform: rotate(45deg);
+  opacity: 0;
+  --gap: 0.54em;
+}
+#marker i {
+  height: 0.54em;
+  width: 3px;
+}
+#round {
+  top: 23%;
+  font-size: 2.05em;
+  opacity: 0;
+}
+#bonus {
+  position: absolute;
+  top: 46%;
+  left: 55%;
+  color: #ffda8a;
+  opacity: 0;
+}
+#hint {
+  top: 69%;
+  background: #030912b8;
+  font-size: 1em;
+  padding: 0.25em 0.9em;
+  border-bottom: 2px solid #8ebecd;
+}
+#hint:empty,
+#action:empty,
+.mobileHelp,
+#touch {
+  display: none;
+}
+#action {
+  top: 61%;
+  font-size: 1.08em;
+}
 @media (max-aspect-ratio: 11/10) {
   .art {
     background-position: 76% top;
