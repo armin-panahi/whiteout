@@ -461,6 +461,47 @@ export async function buildWorld(scene) {
     sign(0, 2.78, 4.173, 2.24, 0.26, '09  /  OUT OF SERVICE', '#ffc661', '#0d141a')
     bank(-1, 4, 1.16, 0.5, 1.21)
   })
+  // Supply stations use both a physical light and a marked location on the radar.
+  function station(x, z, a, id, label, color) {
+    local(x, z, a, () => {
+      block(0, 0, 1.77, 1.04, 1.29)
+      stations.push({ x, z, id, color })
+      box(0, 0.64, 0, 1.69, 1.22, 1, 0x97ada9, plate)
+      box(0, 1.18, 0, 1.81, 0.27, 1.1, carbon)
+      for (let i of [-1, 1]) {
+        box(0.66 * i, 0.61, 0, 0.17, 1.25, 1.07, dark)
+        box(0.66 * i, 0.65, 0.56, 0.05, 0.79, 0.05, color, emissive)
+        box(0, 1.23, 0.56 * i, 1.67, 0.056, 0.053, color, emissive)
+        sign(0, 0.63, 0.521 * i, 1.04, 0.36, label, color, '#09121b', i < 0 ? PI : 0)
+      }
+      glow(0, 1.39, 0.34, color, 1.54)
+    })
+  }
+  station(-3.9, 6.45, 0.0, 'ammo', 'AMMO', '#60f3fd')
+  station(2.15, -7, 0, 'power', 'POWER', '#ff9441')
+  station(10.98, -4.76, half, 'shotgun', 'H–8', '#e5b2ff')
+  station(-10.35, -7.2, half, 'health', '+ MED +', '#5bffab')
+  function burn(x, z) {
+    block(x, z, 0.81, 0.81, 1.12)
+    pipe(x, 0.01, z, x, 1.14, z, 0.392, 0x732f20, plain, 18)
+    for (let y of [0.05, 0.4, 0.83, 1.13]) pipe(x, y - 0.04, z, x, y + 0.04, z, 0.405, dark, plain, 18)
+    pipe(x, 1.172, z, x, 1.19, z, 0.37, 0xffb042, emissive, 18)
+    const lamp = new T.PointLight(0xff4513, 21, 7, 1.55)
+    lamp.position.set(x, 1.57, z)
+    scene.add(lamp)
+    const flame = glow(x, 1.44, z, 0xff5a0b, 3.71)
+    const sparks = []
+    for (let i = 0; i < 17; i++) {
+      const s = glow(x, 1.35, z, i < 7 ? 0xff7822 : 0xffcb43, 0.6)
+      sparks.push(s)
+    }
+    fires.push({ x, z, lamp, flame, sparks })
+  }
+  burn(-4.29, -3.18)
+  burn(6.11, 2.31)
+  const blue = new T.PointLight(0x24b6ff, 10, 6)
+  blue.position.set(-3.95, 1.71, 6.7)
+  scene.add(blue)
   // Ground graphics and baked contact occlusion
   road.repeat.set(7, 7)
   const floor = new T.Mesh(
