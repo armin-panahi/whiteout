@@ -677,3 +677,263 @@ function casing(parent, mats, shotgun) {
   mesh.visible = false
   return { mesh, vel: vec(0, 0, 0), age: 1 }
 }
+
+export class Arms {
+  constructor() {
+    this.scene = new T.Scene()
+    this.camera = new T.PerspectiveCamera(48, 16 / 9, 0.5, 200)
+    const grain = grainTexture()
+    const mats = {
+      metal: finish(grain, false),
+      cloth: finish(grain, true),
+      light: new T.MeshBasicMaterial({ vertexColors: true }),
+      lens: new T.MeshBasicMaterial({ color: 0x44829f, transparent: true, opacity: 0.11, depthWrite: false }),
+    }
+    this.scene.add(new T.HemisphereLight(0xc5deff, 0xa98b86, 1.71))
+    const sun = (color, intensity, x, y, z) => {
+      const light = new T.DirectionalLight(color, intensity)
+      light.position.set(x, y, z)
+      this.scene.add(light)
+    }
+    sun(0xfde5cb, 1.65, -4, 7, 2)
+    sun(0x9ecfff, 2.21, 3, 4, -3)
+    sun(0xff9370, 0.92, -2, 1, -6)
+    this.rig = new T.Group()
+    this.scene.add(this.rig)
+    this.weapons = {}
+    for (const name of ['rifle', 'pistol', 'shotgun']) {
+      const model = gun(name, mats)
+      this.rig.add(model.group)
+      this.weapons[name] = model
+    }
+    this.hand = supportHand(mats)
+    this.rig.add(this.hand)
+    this.flash = new T.Sprite(
+      new T.SpriteMaterial({
+        map: radial('flare'),
+        blending: T.AdditiveBlending,
+        depthWrite: false,
+        transparent: true,
+      })
+    )
+    this.blast = new T.PointLight(0xff8e32, 0, 85, 1.5)
+    this.rig.add(this.flash, this.blast)
+    const smoke = radial('smoke')
+    this.puffs = Array.from({ length: 3 }, () => {
+      const puff = new T.Sprite(new T.SpriteMaterial({ map: smoke, depthWrite: false, transparent: true }))
+      this.scene.add(puff)
+      puff.visible = false
+      return { puff, age: 1, drift: 0 }
+    })
+    this.dot = new T.Sprite(
+      new T.SpriteMaterial({
+        map: radial('dot'),
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+      })
+    )
+    this.dot.position.set(0, 0, -12)
+    this.dot.scale.setScalar(0.29)
+    this.dot.renderOrder = 10
+    this.scene.add(this.dot)
+    this.shells = [casing(this.scene, mats, false)]
+    while (this.shells.length < 7) {
+      const mesh = this.shells[0].mesh.clone()
+      this.scene.add(mesh)
+      this.shells.push({ mesh, vel: vec(0, 0, 0), age: 1 })
+    }
+    this.hulls = [casing(this.scene, mats, true)]
+    this.current = this.weapons.rifle
+    this.swayX = this.swayY = 0
+    this.sinceShot = 10
+    this.kickSide = 1
+    this.aspect = 16 / 9
+  }
+
+  fire() {
+    this.sinceShot = 0
+    this.kickSide = Math.random() - 0.5
+    this.flash.material.rotation = Math.random() * TAU
+    this.flashSize = 28 + 17 * Math.random()
+    const { shotgun, pistol } = this.current
+    const cloud = this.puffs.shift()
+    this.puffs.push(cloud)
+    cloud.age = 0
+    cloud.drift = -4 + Math.random() * 22
+    cloud.puff.visible = true
+    cloud.puff.material.rotation = TAU * Math.random()
+    cloud.puff.position.copy(this.rig.localToWorld(vec(0, 0.14, this.current.muzzle - 3)))
+    const shells = shotgun ? this.hulls : this.shells
+    const item = shells.shift()
+    shells.push(item)
+    item.age = 0
+    item.mesh.visible = true
+    item.mesh.scale.setScalar(pistol ? 0.68 : 1)
+    item.mesh.position.copy(this.rig.localToWorld(vec(2, 0.5, -3)))
+    item.mesh.rotation.set(Math.random() * PI, 0, 0)
+    item.vel.set(114 + Math.random() * 83, 45 + Math.random() * 58, 6 + Math.random() * 43)
+  }
+
+  update(dt, state) {
+    const {
+      weapon = 'rifle',
+      ads = 0,
+      walk = 0,
+      phase = 0,
+      sprint = 0,
+      kick = 0,
+      reload = 0,
+      melee = 0,
+      swap = 0,
+      ammo = 0,
+      time = 0,
+      dx = 0,
+      dy = 0,
+    } = state
+    const gun = this.weapons[weapon] || this.weapons.rifle
+    if (gun !== this.current) {
+      this.current.group.visible = false
+      this.current = gun
+      this.sinceShot = 10
+    }
+    const { group, pistol, shotgun, sight, slide, mag, muzzle, capacity } = gun
+    group.visible = true
+    gun.display(ammo, capacity)
+    const shot = this.sinceShot
+    this.sinceShot += dt
+    const pose = ease(reload, 0, 0.23) * (1 - ease(reload, 0.73, 1))
+    const remove = ease(reload, 0.23, 0.47) * (1 - ease(reload, 0.5, 0.75))
+    const grab = ease(reload, 0.04, 0.21) * (1 - ease(reload, 0.76, 0.98))
+    const jab = ease(melee, 0, 0.39) * (1 - ease(melee, 0.39, 1))
+    const aim = ads * (1 - pose) * (1 - jab)
+    const free = 1 - aim
+    const drift = free * (1 - pose) * (1 - swap)
+    const narrow = clamp(this.aspect / 1.53, 0.32, 1)
+    const portrait = 1 - ease(this.aspect, 0.5, 1.12)
+    const blend = 1 - Math.exp(-11 * dt),
+      speed = Math.max(0.24, 60 * dt)
+    this.swayX = mix(this.swayX, clamp(dx / speed, -53, 53), blend)
+    this.swayY = mix(this.swayY, clamp(dy / speed, -53, 53), blend)
+    const sway = this.swayX * 0.021 * drift,
+      lift = this.swayY * 0.017 * drift
+    const step = sin(phase) * walk * drift
+    const up = cos(phase * 2) * walk * drift
+    const run = sprint * drift
+    const recoil = Math.max(kick, Math.exp(-shot * 31)) * (pistol ? 1.24 : shotgun ? 1.54 : 1)
+    const pump = shotgun ? ease(shot, 0.12, 0.25) * (1 - ease(shot, 0.26, 0.45)) : 0
+    const breathe = drift * sin(time * 2.26) * 0.12
+    const swaySide = this.kickSide * recoil
+    const seat = sin(PI * clamp((reload - 0.67) / 0.16, 0, 1))
+    const x = ((pistol ? 9.3 : 12.41) * narrow + 1.84 * portrait) * free
+    const y = -((pistol ? 9.15 : 12.84) + 4.67 * portrait) * free - sight * aim
+    // Pull the rear of the gun inside the narrower view, above the touch HUD.
+    const z = mix(pistol ? -42 : -37.72, pistol ? -28 : -30, aim) - portrait * (3.4 + 7.8 * free)
+    this.rig.position.set(
+      mix(x, 5 * narrow, pose) +
+        sway +
+        step * (0.68 + run * 0.72) +
+        0.11 * drift * cos(time * 1.83) +
+        swaySide * 0.51 -
+        run * 2.36 -
+        jab * 11.54,
+      y +
+        lift +
+        up * (0.34 + run * 0.47) +
+        breathe +
+        pose * (pistol ? 2.16 : 5.72) +
+        seat * 0.83 -
+        swap * 27 -
+        run * 2.33 +
+        jab * 7.84 +
+        recoil * 0.46,
+      z + 1.38 * up + recoil * 2.39 - jab * 12 - run * 2.77 - pose * 1.67 + seat * 0.47
+    )
+    this.rig.rotation.set(
+      (pistol ? 0.118 : 0.134) * free +
+        0.014 * lift +
+        recoil * (0.078 - aim * 0.059) +
+        up * 0.008 +
+        pose * (0.184 + 0.04 * sin(reload * TAU)) -
+        run * 0.147 -
+        swap * 0.69 +
+        jab * 0.48,
+      ((pistol ? 0.118 : 0.106) * narrow + 0.057 * portrait) * free +
+        sway * 0.037 +
+        swaySide * 0.031 +
+        step * 0.019 +
+        pose * (pistol ? 0.63 : 0.92) +
+        run * 0.67 -
+        jab * 0.84,
+      -0.042 * free -
+        sway * 0.037 +
+        step * 0.039 +
+        swaySide * 0.068 -
+        pose * (pistol ? 0.49 : 0.83) +
+        0.062 * seat +
+        run * 0.59 +
+        swap * 0.53 -
+        jab * 0.75,
+      'YXZ'
+    )
+    this.dot.visible = aim > 0.59
+    this.dot.material.opacity = ease(aim, 0.59, 0.78)
+    const drop = remove * (pistol ? 16 : 21)
+    mag.position.set(-remove * 1.59, (pistol ? -5.45 : -3.71) - drop, (pistol ? 2.53 : -7.38) + remove * 2.33)
+    mag.rotation.set((pistol ? -0.18 : 0.07) + remove * 0.18, remove * 0.44, remove * -0.29)
+    if (slide)
+      slide.position.z = pistol ? 2.36 * ease(shot, 0, 0.029) * (1 - ease(shot, 0.03, 0.095)) : 6.94 * pump
+    this.hand.position.set(
+      mix(pistol ? 1.48 : 0, -remove * 1.6, grab),
+      mix(pistol ? -3.59 : shotgun ? -3.15 : 0, (pistol ? -11.61 : -9.75) - drop, grab) -
+        sin(PI * grab) * 4.7,
+      mix(pistol ? 1.52 : shotgun ? -31.53 + 6.94 * pump : -28.92, mag.position.z, grab)
+    )
+    this.hand.rotation.set(grab * remove * 0.15, grab * remove * 0.44, -0.37 * grab - 0.24 * remove)
+    this.hand.secondHand.rotation.z = (-(20 + Math.floor(time)) * TAU) / 60
+    const flash = 1 - ease(shot, 0.011, 0.078)
+    this.flash.visible = flash > 0
+    this.flash.position.set(0, 0.14, muzzle - 2.63)
+    this.flash.scale.setScalar(
+      (this.flashSize || 0) * (shotgun ? 1.54 : pistol ? 0.7 : 1) * (0.64 + 0.36 * flash)
+    )
+    this.flash.material.opacity = flash * (1 - 0.59 * aim)
+    this.blast.position.set(-4.11, 5, muzzle + 3.68)
+    this.blast.intensity = flash * 660
+    for (const cloud of this.puffs) {
+      const { puff, drift } = cloud
+      if (!puff.visible) continue
+      cloud.age += dt
+      puff.position.x += drift * dt
+      puff.position.y += dt * 28
+      puff.position.z -= dt * 48
+      puff.material.rotation += dt * 1.14
+      puff.material.opacity = (1 - ease(cloud.age, 0.024, 0.31)) * (1 - aim * 0.6) * 0.31
+      puff.scale.setScalar(17 + 109 * cloud.age)
+      if (cloud.age > 0.31) puff.visible = false
+    }
+    for (const batch of [this.shells, this.hulls])
+      for (const item of batch) {
+        if (!item.mesh.visible) continue
+        item.age += dt
+        item.vel.y -= 620 * dt
+        item.mesh.position.addScaledVector(item.vel, dt)
+        item.mesh.rotation.y += dt * 31
+        item.mesh.rotation.x += dt * 16
+        if (item.age > 0.67) item.mesh.visible = false
+      }
+  }
+
+  render(renderer) {
+    const canvas = renderer.domElement
+    this.aspect = canvas.width / canvas.height
+    const fov = 48 + clamp(1 - this.aspect, 0, 0.52) * 29
+    if (this.camera.aspect !== this.aspect || this.camera.fov !== fov) {
+      this.camera.aspect = this.aspect
+      this.camera.fov = fov
+      this.camera.updateProjectionMatrix()
+    }
+    renderer.clearDepth()
+    renderer.render(this.scene, this.camera)
+  }
+}
