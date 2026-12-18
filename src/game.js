@@ -114,6 +114,18 @@ export class Game {
       polygonOffset: true,
       polygonOffsetFactor: -3,
     })
+    this.grenade = new T.Mesh(
+      new T.SphereGeometry(0.094, 12, 9),
+      new T.MeshStandardMaterial({ color: 0x344433 })
+    )
+    this.grenade.add(
+      new T.Mesh(
+        new T.CylinderGeometry(0.098, 0.098, 0.044, 12),
+        new T.MeshBasicMaterial({ color: 0xff9f14 })
+      )
+    )
+    this.flash = new T.Sprite(new T.SpriteMaterial({ blending: T.AdditiveBlending, depthWrite: false }))
+    this.blast = new T.PointLight(0xff731c, 0, 10, 1.5)
     this.bonuses = new T.BoxGeometry(0.47, 0.35, 0.32)
     this.bonusMat = new T.MeshBasicMaterial({ color: 0x9fffe0 })
     this.armed = true
@@ -130,8 +142,9 @@ export class Game {
     }
     this.clearActors()
     Object.assign(this, this.maps.get(arena))
+    this.flash.material.map = this.world.shine
     this.shadowMat.map = this.world.shade
-    this.scene.add(this.burst, this.particles)
+    this.scene.add(this.burst, this.particles, this.grenade, this.flash, this.blast)
     this.resize()
   }
   resize() {
@@ -163,6 +176,10 @@ export class Game {
   reset() {
     this.clearActors()
     this.healDelay = 0
+    this.grenades = 0
+    this.blast.intensity = 0
+    this.throwTime = 0
+    this.grenade.visible = this.flash.visible = false
     for (const obj of [...this.arms.shells, ...this.arms.hulls, ...this.arms.puffs])
       (obj.mesh || obj.puff).visible = false
     Object.assign(this, {
@@ -218,6 +235,7 @@ export class Game {
   }
   begin() {
     this.wave++
+    this.grenades = min(4, this.grenades + 2)
     this.count = 4 + this.wave * 3
     this.waiting = this.count
     this.intermission = 0
@@ -472,6 +490,7 @@ export class Game {
     this.tipTimer = t
   }
   action(key) {
+    if (key === 'KeyG') this.throwGrenade()
     if (key === 'KeyR') this.load()
     if (key === 'KeyE') this.buy()
     if (key === 'Space' && this.grounded) {
@@ -638,6 +657,69 @@ export class Game {
       })
       .sort((a, b) => dist(a.pos, this.p) - dist(b.pos, this.p))[0]
     if (t) this.hit(t, 125, false, t.pos.clone().add(vec(0, 1.3, 0)))
+  }
+  throwGrenade() {
+    if (this.throwTime || !this.grenades || this.melee || this.swapping || this.reload) return
+    this.grenades--
+    this.throwTime = 0.001
+    this.velocity = this.camera.getWorldDirection(vec()).multiplyScalar(14)
+    this.velocity.y += 2.45
+    this.grenade.visible = true
+    this.grenade.position.copy(this.camera.position)
+    this.grenade.position.y -= 0.14
+    this.audio.play('slash', 0, 0.8)
+  }
+  ordnance(dt) {
+    if (this.flash.visible) {
+      this.flash.material.opacity -= dt * 2.7
+      this.blast.intensity = max(0, this.blast.intensity - 390 * dt)
+      this.flash.scale.addScalar(dt * 12)
+      if (this.flash.material.opacity <= 0) this.flash.visible = false
+    }
+    if (!this.throwTime) return
+    this.throwTime += dt
+    const pos = this.grenade.position,
+      v = this.velocity
+    const substeps = Math.ceil(dt / 0.012)
+    for (let i = 0; i < substeps; i++) {
+      const step = dt / substeps
+      v.y -= 15 * step
+      pos.addScaledVector(v, step)
+      if (
+        pos.y < 0.095 ||
+        abs(pos.x) > 18.92 ||
+        abs(pos.z) > 18.92 ||
+        this.hulls.some(b => b.distanceToPoint(pos) < 0.096) ||
+        this.enemies.some(e => e.hp > 0 && pos.y < 1.78 * e.scale && dist(e.pos, pos) < 0.39) ||
+        this.throwTime > 2.2
+      ) {
+        this.throwTime = 0
+        this.grenade.visible = false
+        this.flash.visible = true
+        this.flash.position.copy(pos)
+        this.flash.position.y += 0.23
+        this.flash.scale.setScalar(4.5)
+        this.flash.material.color.setHex(0xff9d36)
+        this.flash.material.opacity = 1.5
+        this.blast.position.copy(this.flash.position)
+        this.blast.intensity = 108
+        this.debris(pos, false, 42)
+        this.audio.play('explosion', 0, 0.9)
+        const mult = 1
+        for (const e of this.enemies) {
+          const d = dist(e.pos, pos)
+          if (
+            e.hp > 0 &&
+            d < 5.4 * mult &&
+            this.nav.sweep(pos, e.pos.x - pos.x, e.pos.z - pos.z, 0, max(pos.y, 1.1))
+          ) {
+            this.hit(e, 360 * (mult - d / 5.5), false, e.pos.clone().add(vec(0, 0.95, 0)))
+          }
+        }
+        break
+      }
+    }
+    this.grenade.rotation.x += dt * 13
   }
   // Segment tests stop at cover. Head position follows the animated neck joint.
   shoot(spec) {
@@ -806,6 +888,7 @@ export class Game {
     const inv = this.inventory[this.gun]
     set('points', this.points.toLocaleString('en-US'))
     set('kills', this.kills)
+    set('grenades', this.grenades)
     set('hp', Math.ceil(this.health))
     set('wave', mark2(this.wave))
     set('ammo', mark2(inv.rounds))
@@ -869,7 +952,7 @@ export class Game {
       kick: this.kick,
       reload: this.reload,
       melee: this.melee,
-      swap: sin(PI * this.swapping),
+      swap: max(sin(PI * this.swapping), 0.5 * sin(PI * min(1, this.throwTime / 0.31))),
       ammo: this.inventory[this.gun].rounds,
       time: this.time,
       dx: i.dx,
@@ -897,6 +980,7 @@ export class Game {
     this.move(dt)
     this.animateHorde(dt)
     this.weapons(dt)
+    this.ordnance(dt)
     this.supplies(dt)
     this.particlesStep(dt)
     this.world.update(dt, this.time, this.camera, this.audio, this.opts.quality)
