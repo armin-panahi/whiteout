@@ -154,3 +154,159 @@ function rail(p, y, z, n) {
     p.box(steel, 0, y + 0.105, z + i * 1.04, 2.85, 0.29, 0.62, 0.082)
   }
 }
+
+function optics(group, mats, pistol, shotgun) {
+  const p = new Part(mats.metal),
+    light = new Part(mats.light)
+  const height = pistol ? 4.42 : 7.72
+  const optic = new T.Group()
+  optic.position.set(0, height, pistol ? 3 : -0.65)
+  const s = pistol ? 0.65 : 1
+  optic.scale.setScalar(s)
+  group.add(optic)
+
+  // Chamfered open hood, front rubber surround, glass retaining rings.
+  const ring = (w, h, cut) => [
+    [-w, -h],
+    [w, -h],
+    [w, h - cut],
+    [w - cut, h],
+    [-w + cut, h],
+    [-w, h - cut],
+  ]
+  const profile = points => points.map(([x, y]) => new T.Vector2(x, y))
+  const hood = (color, w, h, cut, hole, depth, z) => {
+    const shape = new T.Shape(profile(ring(w, h, cut)))
+    shape.holes.push(new T.Path(profile(ring(w - hole, h - hole, cut * 0.76).reverse())))
+    const g = new T.ExtrudeGeometry(shape, {
+      depth,
+      bevelThickness: 0.055,
+      bevelSize: 0.045,
+      bevelSegments: 1,
+    })
+    p.add(g, color, 0, 0, z)
+  }
+  hood(black, 4.36, 3.54, 1.52, 0.62, 3.9, -1.8)
+  hood(steel, 4.46, 3.65, 1.58, 0.44, 2.52, -1.75)
+  hood(grey, 4.36, 3.54, 1.51, 0.19, 0.16, 2.14)
+  hood(rubber, 4.41, 3.59, 1.55, 0.46, 0.24, 1.73)
+  hood(black, 4.15, 3.41, 1.41, 0.4, 0.08, 2.22)
+  for (const dir of [-1, 1]) {
+    p.box(rubber, 4.15 * dir, -1.53, 0.1, 0.84, 3.9, 5.08, 0.22)
+    p.box(red, 3.9 * dir, -0.9, 2.57, 0.34, 1.5, 0.36, 0.065)
+    p.cyl(black, 3.95 * dir, -2.61, 2.59, 0.25, 0.18, 'z', 10)
+    p.cyl(grey, 3.95 * dir, -2.61, 2.7, 0.14, 0.05, 'z', 6)
+    p.box(steel, dir * 3.86, -2.96, 2.39, 0.87, 0.13, 0.2, 0.04)
+    light.box(red, dir * 3.92, -0.9, 2.76, 0.18, 0.96, 0.05, 0)
+  }
+  p.box(rubber, 0, -3.66, 0, 8.53, 1.25, 5.85, 0.26)
+  p.box(steel, 0, -4.18, -0.34, 6.2, 0.65, 7.3, 0.14)
+  p.box(black, 0, -4.38, 0.1, 4.64, 0.52, 8.05, 0.08)
+  p.box(shotgun ? amber : red, 0, -3.83, 2.97, 3.05, 0.17, 0.12, 0.02)
+  // Windage dial and knurled elevation cap.
+  p.cyl(black, -4.46, -0.84, -0.19, 1.22, 0.65, 'x', 24)
+  p.cyl(grey, -4.88, -0.84, -0.19, 1.11, 0.22, 'x', 24)
+  p.cyl(rubber, -5.15, -0.84, -0.19, 0.96, 0.53, 'x', 24)
+  p.cyl(steel, -5.42, -0.84, -0.19, 0.7, 0.07, 'x', 16)
+  p.box(black, -5.47, -0.84, -0.19, 0.07, 0.19, 0.98, 0.025, 0.5)
+  for (let i = 0; i < 20; i++) {
+    const a = (TAU * i) / 20
+    p.box(grey, -5.15, -0.84 + 0.96 * cos(a), -0.19 + 0.96 * sin(a), 0.47, 0.09, 0.13, 0, a)
+  }
+  p.cyl(rubber, 0, 3.74, 0, 1.18, 0.38, 'y', 20)
+  p.cyl(steel, 0, 3.97, 0, 0.98, 0.14, 'y', 20)
+  p.box(black, 0, 4.05, 0, 1.4, 0.05, 0.22, 0.02)
+  for (let i = 0; i < 5; i++) p.box(black, -4.605, -2.73, 1.81 - i * 0.42, 0.14, 1.05, 0.18, 0.025)
+  p.build(optic)
+  light.build(optic)
+  const lens = new T.Mesh(new T.ShapeGeometry(new T.Shape(profile(ring(3.82, 3.01, 1.25)))), mats.lens)
+  lens.position.z = 0.68
+  optic.add(lens)
+  return height
+}
+
+function ammoDisplay(parent, mats, pistol) {
+  const screen = new T.Group()
+  parent.add(screen)
+  screen.position.set(0, pistol ? 0.45 : 2.45, pistol ? 7.07 : 6.66)
+  screen.scale.setScalar(pistol ? 0.7 : 0.81)
+  screen.rotation.x = -0.36
+  const p = new Part(mats.metal)
+  p.box(steel, 0, 0, 0, 5.29, 3.74, 1.76, 0.36)
+  p.box(rubber, 0, 0, 0.65, 5, 3.54, 0.93, 0.25)
+  p.box(0x05141a, 0, 0, 1.08, 4.33, 2.92, 0.17, 0.08)
+  for (const x of [-2.27, 2.27]) for (const y of [-1.4, 1.4]) p.cyl(black, x, y, 1.14, 0.11, 0.08, 'z', 6)
+  p.build(screen)
+  const canvas = document.createElement('canvas')
+  canvas.width = 256
+  canvas.height = 160
+  const ctx = canvas.getContext('2d')
+  const tex = new T.CanvasTexture(canvas)
+  tex.colorSpace = T.SRGBColorSpace
+  const panel = new T.Mesh(new T.PlaneGeometry(4.05, 2.59), new T.MeshBasicMaterial({ map: tex }))
+  panel.position.z = 1.18
+  screen.add(panel)
+  let value
+  return (rounds, max) => {
+    if (rounds === value) return
+    value = rounds
+    const color = rounds < max * 0.25 ? '#ff6236' : '#70f8f2'
+    ctx.fillStyle = '#071219'
+    ctx.fillRect(0, 0, 256, 160)
+    ctx.fillStyle = ctx.shadowColor = color
+    ctx.shadowBlur = 7
+    ctx.textAlign = 'center'
+    ctx.font = '900 139px Arial'
+    ctx.fillText(String(rounds).padStart(2, '0'), 128, 118)
+    ctx.shadowBlur = 0
+    for (let i = 0; i < 16; i++) {
+      ctx.fillStyle = i < (16 * rounds) / max ? color : '#25333b'
+      ctx.fillRect(8 + i * 15, 136, 11, 8)
+    }
+    tex.needsUpdate = true
+  }
+}
+
+function stencil(parent, name, x, y, z, width, materialColor = black) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 192
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = '#fff'
+  ctx.textAlign = 'center'
+  ctx.font = '900 159px Arial'
+  ctx.fillText(name, 256, 140)
+  const map = new T.CanvasTexture(canvas)
+  map.anisotropy = 4
+  const marking = new T.Mesh(
+    new T.PlaneGeometry(width, width * 0.375),
+    new T.MeshBasicMaterial({
+      map,
+      color: materialColor,
+      transparent: true,
+      depthWrite: false,
+    })
+  )
+  marking.position.set(x, y, z)
+  marking.rotation.y = -PI / 2
+  parent.add(marking)
+}
+
+function magazine(parent, mats, pistol, shotgun) {
+  const p = new Part(mats.metal)
+  const w = pistol ? 3.1 : shotgun ? 5.79 : 4.12
+  const h = pistol ? 9 : shotgun ? 17 : 15
+  const d = pistol ? 4.3 : shotgun ? 9.2 : 7.15
+  p.box(black, 0, -h / 2, 0, w, h, d, 0.36)
+  p.box(rubber, 0, -h * 0.98, 0, w + 0.57, 1.64, d + 0.57, 0.23)
+  p.box(steel, 0, -h * 0.98 - 0.25, 0, w + 0.64, 0.5, d + 0.63, 0.18)
+  p.box(red, 0, -h * 0.98 + 0.87, 0, w + 0.18, 0.28, d + 0.18, 0.1)
+  for (const s of [-1, 1]) {
+    const x = (s * w) / 2
+    for (let i = 0; i < 4; i++) p.box(steel, x, -h * 0.59, (i - 1.5) * d * 0.19, 0.28, h * 0.61, 0.48, 0.13)
+    for (let j = 0; j < 3; j++) p.box(rubber, x, -h * (0.35 + j * 0.21), 0, 0.41, 0.42, d - 0.3, 0.1)
+  }
+  p.cyl(0xa38852, 0, 0.24, 0.21, 1, d - 0.8)
+  const mesh = p.build(parent)
+  return mesh
+}
