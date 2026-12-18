@@ -50,27 +50,61 @@ function grainTexture() {
   return texture
 }
 
-function finish(grain, fabric) {
+function finish(grain, fabric, lighting) {
   const mat = new T.MeshPhongMaterial({
     vertexColors: true,
-    specular: fabric ? 0x141619 : 0x393e47,
-    shininess: fabric ? 11 : 52,
+    specular: fabric ? 0x151619 : 0x525965,
+    shininess: fabric ? 11 : 67,
     map: grain,
   })
   mat.onBeforeCompile = shader => {
+    shader.uniforms.harbor = lighting
+    shader.uniforms.isFabric = { value: fabric }
+    shader.vertexShader =
+      'attribute float bevel; varying float edgeMask;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n edgeMask = bevel;')
+    shader.fragmentShader =
+      `
+      varying float edgeMask;
+      uniform bool isFabric;
+      uniform bool harbor;
+    ` + shader.fragmentShader
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <map_fragment>',
         `
       float wear = texture2D(map, vMapUv).r;
-      diffuseColor.rgb *= 1.0 + 1.15 * (wear - .87);
+      float grit = texture2D(map, vMapUv*.41).r;
+      float chips = edgeMask * (1.-smoothstep(.59,.87,grit));
+      if (isFabric) {
+        vec2 weave = sin(520.*vMapUv);
+        float visibility = 1.-smoothstep(.0012,.006,length(fwidth(vMapUv)));
+        diffuseColor.rgb *= 1.+(wear-.87)*.88+weave.x*weave.y*visibility*.31;
+      } else {
+        diffuseColor.rgb *= 1.+(wear-.87)*1.13+(grit-.87)*.44;
+        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.39,.42,.46),chips*.6);
+      }
     `
       )
       .replace(
         '#include <opaque_fragment>',
         `
-      float edge = 1.0 - abs(dot(normal, normalize(vViewPosition)));
-      outgoingLight += vec3(.039, .058, .078) * pow(edge, 3.0);
+      vec3 viewDir = normalize(vViewPosition);
+      float edge = 1.0 - abs(dot(normal,viewDir));
+      if (isFabric) {
+        outgoingLight += vec3(.034,.043,.05)*pow(edge,3.);
+      } else {
+        // A broad sky reflection and two narrower strip lights read across the
+        // bevels as the weapon rotates. No environment-map render pass.
+        vec3 r = reflect(-viewDir,normal);
+        float sky = smoothstep(-.13,.34,r.y);
+        float strip = pow(max(0.,1.-abs(r.y+r.x*.27-.34)),26.);
+        float glint = pow(max(0.,1.-abs(r.x-r.z*.32+.38)),33.);
+        vec3 rim = harbor ? vec3(.07,.53,.72) : vec3(.67,.35,.17);
+        vec3 env = vec3(.16,.27,.39)*sky*.23 + rim*strip*.33 + vec3(.27,.34,.45)*glint;
+        float fresnel = .14+pow(edge,3.)+edgeMask*.51+chips*.36;
+        outgoingLight += env*fresnel*clamp(wear*1.42-.26,.14,1.3);
+      }
       #include <opaque_fragment>
     `
       )
@@ -89,13 +123,15 @@ class Part {
     if (g.index) g = g.toNonIndexed()
     const { position, normal, uv } = g.attributes
     const count = position.count,
-      colors = new Float32Array(count * 3)
+      colors = new Float32Array(count * 3),
+      bevel = new Float32Array(count)
     const base = new T.Color(color)
     for (let i = 0; i < count; i++) {
       const a = Math.abs(normal.getX(i)),
         b = Math.abs(normal.getY(i)),
         c = Math.abs(normal.getZ(i))
-      const highlight = edges ? Math.max(0, 1 - Math.max(a, b, c)) * 0.145 : 0
+      bevel[i] = edges ? clamp((1 - Math.max(a, b, c)) * 3.5, 0, 1) : 0
+      const highlight = bevel[i] * 0.028
       const ao = 1 - 0.16 * Math.max(0, -normal.getY(i))
       colors[3 * i] = base.r * ao + highlight
       colors[3 * i + 1] = base.g * ao + highlight
@@ -110,6 +146,7 @@ class Part {
       uv.setXY(i, (u + 0.84 * w) / 18, (v + 0.37 * w - 0.39 * u) / 18)
     }
     g.setAttribute('color', new T.BufferAttribute(colors, 3))
+    g.setAttribute('bevel', new T.BufferAttribute(bevel, 1))
     this.pieces.push(g)
   }
   box(c, x, y, z, w, h, d, r = 0.06, rx, ry, rz) {
@@ -155,6 +192,45 @@ function rail(p, y, z, n) {
   }
 }
 
+// Keep the centre of the reflex glass clear. The thin-film tint and reflection
+// move out toward the rim as the player comes into alignment.
+function coatedGlass(grain, harbor) {
+  return new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { grain: { value: grain }, harbor, aim: { value: 0 } },
+    vertexShader: `
+      varying vec2 plane;
+      varying float tilt;
+      void main() {
+        vec4 eye = modelViewMatrix*vec4(position,1.);
+        plane = position.xy/vec2(3.82,3.01);
+        tilt = dot(normalize(eye.xyz), normalize(modelViewMatrix[0].xyz));
+        gl_Position = projectionMatrix*eye;
+      }`,
+    fragmentShader: `
+      varying vec2 plane;
+      varying float tilt;
+      uniform bool harbor;
+      uniform sampler2D grain;
+      uniform float aim;
+      void main() {
+        float side = max(abs(plane.x),abs(plane.y));
+        float edge = smoothstep(.5,1.04,side);
+        float dust = 1.-smoothstep(.42,.75,texture2D(grain,plane*.47).r);
+        float flare = 1.-smoothstep(.03,.24,abs(plane.y-plane.x*.61+tilt*1.72-.93));
+        float slant = 1.-smoothstep(.0,.11,abs(plane.x+plane.y*.64+tilt*1.2-.91));
+        float transmission = 1.-aim*.8;
+        vec3 tint = mix(vec3(.018,.059,.11),vec3(.039,.25,.32),edge);
+        vec3 sky = harbor ? vec3(.29,.55,.95) : vec3(.87,.41,.13);
+        vec3 coat = mix(tint,sky,clamp(flare*.92+slant*.43,0.,1.));
+        float opacity = .036+.155*edge+transmission*(.085+.26*flare+.122*slant+.17*dust);
+        gl_FragColor=vec4(coat,opacity);
+        #include <colorspace_fragment>
+      }`,
+  })
+}
+
 function optics(group, mats, pistol, shotgun) {
   const p = new Part(mats.metal),
     light = new Part(mats.light)
@@ -177,7 +253,9 @@ function optics(group, mats, pistol, shotgun) {
   const profile = points => points.map(([x, y]) => new T.Vector2(x, y))
   const hood = (color, w, h, cut, hole, depth, z) => {
     const shape = new T.Shape(profile(ring(w, h, cut)))
-    shape.holes.push(new T.Path(profile(ring(w - hole, h - hole, cut * 0.76).reverse())))
+    // Keep the 45-degree inner corners parallel even on the thin retaining lip.
+    const insetCut = cut - hole * (2 - Math.SQRT2)
+    shape.holes.push(new T.Path(profile(ring(w - hole, h - hole, insetCut).reverse())))
     const g = new T.ExtrudeGeometry(shape, {
       depth,
       bevelThickness: 0.055,
@@ -191,18 +269,34 @@ function optics(group, mats, pistol, shotgun) {
   hood(grey, 4.36, 3.54, 1.51, 0.19, 0.16, 2.14)
   hood(rubber, 4.41, 3.59, 1.55, 0.46, 0.24, 1.73)
   hood(black, 4.15, 3.41, 1.41, 0.4, 0.08, 2.22)
+  // Retaining lip with a contrast index at the centre of the hood.
+  hood(shotgun ? 0x826440 : 0x667380, 4.19, 3.44, 1.4, 0.063, 0.09, 2.34)
+  const accent = shotgun ? amber : red
+  for (let i = -3; i <= 3; i++) {
+    p.box(i === 0 ? accent : silver, i * 0.47, 3.214, 2.38, 0.059, i === 0 ? 0.261 : 0.122, 0.048, 0)
+  }
   for (const dir of [-1, 1]) {
     p.box(rubber, 4.15 * dir, -1.53, 0.1, 0.84, 3.9, 5.08, 0.22)
-    p.box(red, 3.9 * dir, -0.9, 2.57, 0.34, 1.5, 0.36, 0.065)
-    p.cyl(black, 3.95 * dir, -2.61, 2.59, 0.25, 0.18, 'z', 10)
-    p.cyl(grey, 3.95 * dir, -2.61, 2.7, 0.14, 0.05, 'z', 6)
+    p.box(black, 4.08 * dir, -0.83, 2.59, 0.66, 1.94, 0.39, 0.11)
+    p.box(accent, 4.08 * dir, -0.9, 2.74, 0.35, 1.49, 0.18, 0.065)
+    for (let i = 0; i < 3; i++)
+      light.box(shotgun ? 0xffc15a : 0xff5a36, dir * 4.08, -0.41 - 0.48 * i, 2.84, 0.17, 0.26, 0.04, 0)
+    p.cyl(black, 4.05 * dir, -2.61, 2.59, 0.32, 0.19, 'z', 12)
+    p.cyl(grey, 4.05 * dir, -2.61, 2.71, 0.23, 0.096, 'z', 12)
+    p.cyl(black, 4.05 * dir, -2.61, 2.77, 0.144, 0.04, 'z', 6)
     p.box(steel, dir * 3.86, -2.96, 2.39, 0.87, 0.13, 0.2, 0.04)
-    light.box(red, dir * 3.92, -0.9, 2.76, 0.18, 0.96, 0.05, 0)
+    for (let i = 0; i < 4; i++)
+      p.box(grey, dir * (2.35 + i * 0.41), -3.63, 2.96, 0.21, 0.56, 0.11, 0.033, 0, 0, -dir * 0.26)
+    p.cyl(steel, dir * 3.13, 2.52, 2.39, 0.18, 0.079, 'z', 10)
+    p.cyl(black, dir * 3.13, 2.52, 2.44, 0.092, 0.047, 'z', 6)
   }
   p.box(rubber, 0, -3.66, 0, 8.53, 1.25, 5.85, 0.26)
   p.box(steel, 0, -4.18, -0.34, 6.2, 0.65, 7.3, 0.14)
   p.box(black, 0, -4.38, 0.1, 4.64, 0.52, 8.05, 0.08)
-  p.box(shotgun ? amber : red, 0, -3.83, 2.97, 3.05, 0.17, 0.12, 0.02)
+  p.box(black, 0, -3.63, 2.92, 3.75, 0.77, 0.24, 0.093)
+  p.box(grey, 0, -3.63, 3.035, 3.22, 0.47, 0.12, 0.064)
+  p.box(black, 0, -3.63, 3.11, 3.11, 0.36, 0.069, 0.059)
+  light.box(accent, 0, -3.63, 3.147, 2.83, 0.119, 0.071, 0.023)
   // Windage dial and knurled elevation cap.
   p.cyl(black, -4.46, -0.84, -0.19, 1.22, 0.65, 'x', 24)
   p.cyl(grey, -4.88, -0.84, -0.19, 1.11, 0.22, 'x', 24)
@@ -215,6 +309,10 @@ function optics(group, mats, pistol, shotgun) {
   }
   p.cyl(rubber, 0, 3.74, 0, 1.18, 0.38, 'y', 20)
   p.cyl(steel, 0, 3.97, 0, 0.98, 0.14, 'y', 20)
+  for (let i = 0; i < 24; i++) {
+    const a = (TAU * i) / 24
+    p.box(i === 0 ? accent : grey, 1.18 * sin(a), 3.75, 1.18 * cos(a), 0.11, 0.26, 0.081, 0, 0, a)
+  }
   p.box(black, 0, 4.05, 0, 1.4, 0.05, 0.22, 0.02)
   for (let i = 0; i < 5; i++) p.box(black, -4.605, -2.73, 1.81 - i * 0.42, 0.14, 1.05, 0.18, 0.025)
   p.build(optic)
@@ -250,8 +348,12 @@ function ammoDisplay(parent, mats, pistol) {
   return (rounds, max) => {
     if (rounds === value) return
     value = rounds
-    const color = rounds < max * 0.25 ? '#ff6236' : '#70f8f2'
-    ctx.fillStyle = '#071219'
+    const color = rounds <= max * 0.25 ? '#ff6236' : '#70f8f2'
+    const glass = ctx.createLinearGradient(64, 0, 132, 160)
+    glass.addColorStop(0, '#1b333c')
+    glass.addColorStop(0.42, '#0d1d25')
+    glass.addColorStop(1, '#040f15')
+    ctx.fillStyle = glass
     ctx.fillRect(0, 0, 256, 160)
     ctx.fillStyle = ctx.shadowColor = color
     ctx.shadowBlur = 7
@@ -263,6 +365,11 @@ function ammoDisplay(parent, mats, pistol) {
       ctx.fillStyle = i < (16 * rounds) / max ? color : '#25333b'
       ctx.fillRect(8 + i * 15, 136, 11, 8)
     }
+    ctx.fillStyle = '#030c161f'
+    for (let y = 0; y < 160; y += 4) ctx.fillRect(0, y, 256, 1)
+    ctx.fillStyle = color
+    for (const x of [11, 245])
+      for (let y = 29; y <= 117; y += 11) ctx.fillRect(x, y, (x < 128 ? 1 : -1) * (y === 73 ? 14 : 6), 3)
     tex.needsUpdate = true
   }
 }
@@ -360,10 +467,28 @@ function longGun(group, mats, shotgun) {
   p.box(rubber, 0, -5.51, -7.41, 6.19, 0.51, 9.25, 0.18)
   p.box(accent, 0, -4.11, -7.41, 6.13, 0.37, 9.18, 0.07)
   p.box(steel, -3.11, -3.09, -2.76, 0.46, 0.99, 1.56, 0.19)
-  p.cyl(black, -3.68, 0.38, -10.43, 0.41, 2.37, 'x')
-  p.cyl(steel, -4.99, 0.38, -10.43, 0.66, 1.49, 'x', 12)
-  p.cyl(grey, -5.75, 0.38, -10.43, 0.54, 0.2, 'x', 12)
-  p.cyl(black, -5.86, 0.38, -10.43, 0.33, 0.06, 'x', 8)
+  // Reciprocating charging handle with a knurled grip. A separate mesh lets
+  // the carrier move without splitting the rest of the receiver into draws.
+  p.box(black, -3.22, 0.47, -8.33, 0.29, 1.26, 6.17, 0.23)
+  const bolt = new Part(mats.metal)
+  bolt.cyl(black, -3.68, 0.38, -10.43, 0.41, 2.37, 'x')
+  bolt.cyl(steel, -4.99, 0.38, -10.43, 0.66, 1.49, 'x', 16)
+  for (let i = 0; i < 6; i++)
+    bolt.cyl(i === 5 ? accent : rubber, -4.43 - 0.219 * i, 0.38, -10.43, 0.715, 0.097, 'x', 16)
+  bolt.cyl(grey, -5.75, 0.38, -10.43, 0.54, 0.2, 'x', 12)
+  bolt.cyl(black, -5.86, 0.38, -10.43, 0.33, 0.06, 'x', 8)
+  group.carrier = bolt.build(group)
+  // Non-slip stock insert and inlaid top-rail indexing.
+  p.box(black, 0, 0.29, 10.73, 4.62, 0.39, 6.51, 0.19)
+  for (let i = 0; i < 5; i++) {
+    p.box(steel, 0, 0.83, 8.56 + i * 1.72, 3.55, 0.14, 0.51, 0.069)
+    if (!shotgun) p.box(i % 2 === 0 ? red : grey, -1.23, 2.95, -18.68 - 3.12 * i, 0.16, 0.13, 0.69, 0.031)
+  }
+  for (const s of [-1, 1]) {
+    p.box(steel, s * 2.15, 1.15, 7.53, 1.16, 1.46, 0.39, 0.19)
+    p.cyl(grey, s * 2.23, 1.42, 7.77, 0.237, 0.16, 'z', 12)
+    p.cyl(black, s * 2.23, 1.42, 7.87, 0.124, 0.09, 'z', 6)
+  }
   stencil(group, shotgun ? 'H-8' : 'K-30', -3.119, -1.99, -3.09, 5.62, shotgun ? ivory : black)
   // Grip, trigger, hand guard.
   p.box(rubber, 0, -8.89, 6.69, 3.91, 13.07, 5.02, 0.58, -0.26)
@@ -375,6 +500,9 @@ function longGun(group, mats, shotgun) {
   let slide
   if (shotgun) {
     p.cyl(steel, 0, 0.04, -37.03, 1.88, 43)
+    for (let i = 0; i < 4; i++)
+      p.cyl(i === 3 ? amber : black, 0, 0.04, -53.06 - 1.11 * i, 1.94, 0.39, 'z', 24)
+    p.box(black, 0, 1.83, -55.65, 0.61, 0.41, 5.08, 0.085)
     p.cyl(rubber, 0, -3.96, -34.2, 1.79, 38.67)
     p.cyl(amber, 0, -3.96, -52.7, 1.87, 0.67)
     p.cyl(black, 0, -3.96, -53.75, 1.93, 1.36)
@@ -397,6 +525,10 @@ function longGun(group, mats, shotgun) {
       p.cyl(0xe4a158, -3.78, 1.39, z, 0.22, 0.11, 'y')
     }
     p.box(rubber, -4.45, -1.73, 5.13, 0.69, 2.09, 8.82, 0.19)
+    for (let i = 0; i < 5; i++) {
+      p.box(steel, -4.81, -1.69, 1.81 + i * 1.69, 0.13, 1.69, 0.69, 0.08)
+      p.box(amber, -4.88, -1.69, 1.81 + i * 1.69, 0.07, 0.29, 0.43, 0.031)
+    }
   } else {
     p.box(paint, 0, -0.52, -26.43, 5.76, 5.98, 23.01, 0.67)
     p.box(steel, 0, -3.22, -26.19, 4.92, 1.38, 22.37, 0.39)
@@ -452,6 +584,10 @@ function sidearm(group, mats) {
   }
   slide.box(black, 0, 1.88, -4, 2.95, 0.22, 4.99, 0.1)
   slide.box(red, 0, 1.99, -4, 2.51, 0.11, 0.36, 0.04)
+  slide.box(steel, 0, 2.03, -5.58, 2.37, 0.1, 1.41, 0.05)
+  for (let i = 0; i < 4; i++) slide.box(black, 0, 1.95, -7.71 - i * 1.28, 1.64, 0.15, 0.55, 0.069)
+  for (const z of [-8.51, -2.62]) hexBolt(slide, -2.14, -0.96, z, 0.24)
+  for (let i = 0; i < 3; i++) slide.box(red, -2.14, -0.83, -13.21 + i * 0.51, 0.17, 0.93, 0.22, 0.046, -0.32)
   const mesh = slide.build(group)
   stencil(mesh, 'P15', -2.13, 0.15, -5.72, 5.03)
   return mesh
@@ -683,11 +819,13 @@ export class Arms {
     this.scene = new T.Scene()
     this.camera = new T.PerspectiveCamera(48, 16 / 9, 0.5, 200)
     const grain = grainTexture()
+    this.harbor = { value: false }
+    this.lens = coatedGlass(grain, this.harbor)
     const mats = {
-      metal: finish(grain, false),
-      cloth: finish(grain, true),
+      metal: finish(grain, false, this.harbor),
+      cloth: finish(grain, true, this.harbor),
       light: new T.MeshBasicMaterial({ vertexColors: true }),
-      lens: new T.MeshBasicMaterial({ color: 0x44829f, transparent: true, opacity: 0.11, depthWrite: false }),
+      lens: this.lens,
     }
     this.scene.add(new T.HemisphereLight(0xc5deff, 0xa98b86, 1.71))
     const sun = (color, intensity, x, y, z) => {
@@ -807,6 +945,8 @@ export class Arms {
     const grab = ease(reload, 0.04, 0.21) * (1 - ease(reload, 0.76, 0.98))
     const jab = ease(melee, 0, 0.39) * (1 - ease(melee, 0.39, 1))
     const aim = ads * (1 - pose) * (1 - jab)
+    this.harbor.value = state.harbor
+    this.lens.uniforms.aim.value = aim
     const free = 1 - aim
     const drift = free * (1 - pose) * (1 - swap)
     const narrow = clamp(this.aspect / 1.53, 0.32, 1)
@@ -822,6 +962,10 @@ export class Arms {
     const run = sprint * drift
     const recoil = Math.max(kick, Math.exp(-shot * 31)) * (pistol ? 1.24 : shotgun ? 1.54 : 1)
     const pump = shotgun ? ease(shot, 0.12, 0.25) * (1 - ease(shot, 0.26, 0.45)) : 0
+    if (group.carrier) {
+      const stroke = ease(shot, 0, 0.025) * (1 - ease(shot, 0.028, 0.075))
+      group.carrier.position.z = shotgun ? 4.1 * pump : 4.48 * stroke
+    }
     const breathe = drift * sin(time * 2.26) * 0.12
     const swaySide = this.kickSide * recoil
     const seat = sin(PI * clamp((reload - 0.67) / 0.16, 0, 1))

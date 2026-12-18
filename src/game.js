@@ -1137,6 +1137,7 @@ export class Game {
     const i = this.input
     this.arms.update(dt, {
       weapon: this.gun,
+      harbor: this.arena === 'harbor',
       ads: this.ads,
       walk: this.walk,
       phase: this.phase,
