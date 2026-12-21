@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { Surfaces } from './surfaces.js'
+import { addWoodland } from './woodland.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import skyURL from '../assets/sky.webp'
 import pavement from '../assets/terrain.webp'
@@ -51,7 +52,7 @@ export async function buildWorld(scene) {
   for (let i = 0; i < uv.count; i++) {
     const u = uv.getX(i),
       v = uv.getY(i)
-    // Keep a single sunset and give the forward vista more texels.
+    // Give the forward vista more texels.
     const angle = (u - 0.75) * 2 * PI
     const azimuth = u + 0.53 + 0.094 * sin(angle) + 0.026 * sin(2 * angle)
     uv.setXY(i, azimuth, Math.min(0.997, 0.211 + (v - 0.5) * (1.55 + 0.24 * cos(angle))))
@@ -78,15 +79,23 @@ export async function buildWorld(scene) {
         col=mix(textureGrad(map,vec2(x0,uv0.y),dx,dy),
                 textureGrad(map,vec2(x1,uv0.y),dx,dy),t);
       }
-      diffuseColor*=col;
+      // Re-light the mountain panorama with winter sky luminance and
+      // a broad, diffused solar disc just above the treeline.
+      float height=uv0.y;
+      float value=dot(col.rgb,vec3(.27,.58,.15));
+      float sky=smoothstep(.285,.39,height);
+      vec3 cloud=mix(vec3(.29,.335,.37),vec3(.56,.64,.70),sky);
+      vec3 horizon=mix(vec3(.35,.395,.40),cloud, smoothstep(.16,.29,height));
+      float sun=length((uv0-vec2(.24,.35))*vec2(4.,2.85));
+      diffuseColor.rgb=horizon+vec3(1.,.98,.88)*(.38*sqrt(value)+.66*exp(-sun*4.8));
     `
     )
   }
   sky.renderOrder = -10
   scene.add(sky)
-  const ambient = new T.HemisphereLight(0xc5deff, 0x8997b4, 1.63)
-  const sun = new T.DirectionalLight(0xffc398, 2.1)
-  sun.position.set(-11, 14, -25)
+  const ambient = new T.HemisphereLight(0xe5f2ff, 0xb4bbb5, 1.85)
+  const sun = new T.DirectionalLight(0xfff8e6, 2.78)
+  sun.position.set(-7, 14, -26)
   sun.castShadow = true
   Object.assign(sun.shadow.camera, { left: -29, right: 29, bottom: -26, top: 26, near: 0.1, far: 74 })
   sun.shadow.mapSize.set(2048, 2048)
@@ -94,7 +103,7 @@ export async function buildWorld(scene) {
   sun.shadow.bias = -0.00032
   sun.shadow.autoUpdate = false
   sun.shadow.needsUpdate = true
-  scene.fog = new T.FogExp2(0x7793b3, 0.023)
+  scene.fog = new T.FogExp2(0xb7c4c6, 0.031)
   scene.add(ambient, sun)
   const surfaces = new Surfaces('snow')
   const boxes = [],
@@ -108,7 +117,7 @@ export async function buildWorld(scene) {
     carbon = 0x141d2a,
     redPaint = 0xbd2d23
   const surface = (map, shininess = 12, specular = 0x161b22) =>
-    new T.MeshPhongMaterial({ map, shininess, specular, vertexColors: true })
+    new T.MeshPhongMaterial({ map, bumpMap: map, bumpScale: 0.022, shininess, specular, vertexColors: true })
   const plain = surface(null),
     wall = surface(concrete),
     cargo = surface(rust),
@@ -360,7 +369,7 @@ export async function buildWorld(scene) {
   function container(x, z, a, id) {
     local(x, z, a, () => {
       block(0, 0, 6.45, 2.63, 2.74)
-      box(0, 1.35, 0, 6.35, 2.7, 2.52, 0xffe6df, cargo, 0, 2.64)
+      box(0, 1.35, 0, 6.35, 2.7, 2.52, 0xcac1b2, cargo, 0, 2.64)
       for (let j of [-1, 1]) {
         for (let l of [0.1, 2.61]) box(0, l, 1.293 * j, 6.51, 0.18, 0.1, 0x762922)
         for (let k of [-1, 1]) box(k * 3.153, 1.35, 1.25 * j, 0.17, 2.68, 0.17, 0x6f2924)
@@ -506,25 +515,43 @@ export async function buildWorld(scene) {
   blue.position.set(-3.95, 1.71, 6.7)
   scene.add(blue)
   // Ground graphics and baked contact occlusion
-  road.repeat.set(7, 7)
+  road.repeat.set(6, 6)
   const floor = new T.Mesh(
     new T.PlaneGeometry(44, 44),
     new T.MeshPhongMaterial({
       map: road,
       bumpMap: road,
-      bumpScale: 0.053,
-      shininess: 24,
-      specular: 0x5b6573,
-      color: 0xc2d1e2,
+      bumpScale: 0.073,
+      shininess: 29,
+      specular: 0x373c40,
     })
   )
+  // Mix fresh snow with the compacted road at three independent scales.
+  // Tracks expose slush gradually so the snow doesn't tile across the yard.
+  floor.material.onBeforeCompile = shader => {
+    shader.uniforms.powder = { value: powder }
+    shader.fragmentShader = 'uniform sampler2D powder;\n' + shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `
+      vec2 uv0 = vMapUv;
+      vec3 road = texture2D(map, uv0).rgb;
+      float drift = texture2D(map, uv0.yx * .38 + .29).g;
+      vec3 fresh = texture2D(powder, uv0 * 1.76).rgb;
+      float lane = abs((uv0.x - 3.) * 7.333 + sin(uv0.y * 3.)*.25);
+      float track = 1. - smoothstep(.12, .43, abs(lane - .84));
+      float snow = smoothstep(.126, .37, .82*road.g + drift*.63 + fresh.g*.085 - .19*track);
+      diffuseColor.rgb = mix(road * .64, fresh * vec3(1.,.966,.89), snow);
+      `
+    )
+  }
   floor.rotation.x = -half
   floor.receiveShadow = true
   scene.add(floor)
   const paint = canvas(2048, 2048, c => {
     c.scale(2048 / 40, 2048 / 40)
     c.translate(20, 20)
-    c.fillStyle = '#ffcb65'
+    c.globalAlpha = .26
+    c.fillStyle = '#c9ae70'
     for (let j of [-1, 1]) {
       c.fillRect(j * 2.35, -19, 0.09, 38)
       for (let i = -19; i < 19; i += 2.6) c.fillRect(j * 2.62, i, 0.1, 1.3)
@@ -541,6 +568,7 @@ export async function buildWorld(scene) {
       c.lineTo(-1.05, j - 2.28)
       c.fill()
     }
+    c.globalAlpha = 1
     c.globalCompositeOperation = 'destination-out'
     for (let i = 0; i < 19000; i++) c.fillRect(rand() * 6 - 3, rand() * 40 - 20, rand() * 0.07, rand() * 0.19)
     c.globalCompositeOperation = 'source-over'
@@ -575,6 +603,7 @@ export async function buildWorld(scene) {
     list.forEach(g => g.dispose())
   }
   batches.clear()
+  addWoodland(scene, boxes)
   const flakeGeo = new T.BufferGeometry(),
     positions = new Float32Array(2250 * 3)
   for (let i = 0; i < positions.length; i += 3) {
@@ -624,8 +653,8 @@ export async function buildWorld(scene) {
     if (flash > 0.38 && flash - dt <= 0.38) audio.play('thunder', -0.32, 0.45)
     flash = Math.max(0, flash - dt)
     const lightning = flash > 0.55 || (flash > 0.32 && flash < 0.4)
-    ambient.intensity = lightning ? 2.54 : 1.63
+    ambient.intensity = lightning ? 2.54 : 1.85
     sky.material.color.setScalar(lightning ? 1.65 : 1)
   }
-  return { boxes, stations, surfaces, shade, shine, update, sun }
+  return { boxes, stations, surfaces, shade, shine, update, sun, daylight: true }
 }

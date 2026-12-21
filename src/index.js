@@ -69,7 +69,7 @@ function refreshMenu() {
         ? 'رکورد موج ' + fa(opts.records[arena])
         : arena === 'harbor'
           ? 'شب  /  باران'
-          : 'غروب  /  برف'
+          : 'روز  /  برف'
   }
 }
 refreshMenu()
