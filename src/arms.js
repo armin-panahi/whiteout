@@ -87,7 +87,51 @@ function roseFilm() {
   return film
 }
 
-function finish(grain, fabric, lighting, rose) {
+// One tile in receiver space. Branches cross the seams; the channels hold
+// the soft glow, the red vein and the narrow white-hot core respectively.
+function arcFilm() {
+  const canvas = document.createElement('canvas')
+  const n = 512
+  canvas.width = canvas.height = n
+  const ctx = canvas.getContext('2d')
+  let seed = 391
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  ctx.fillStyle = 'black'
+  ctx.fillRect(0, 0, n, n)
+  ctx.globalCompositeOperation = 'lighter'
+  ctx.lineJoin = 'round'
+  function arc(x, y, dx, dy, width) {
+    const path = new Path2D()
+    path.moveTo(x, y)
+    function segment(x, y, dx, dy, depth) {
+      if (!depth) return path.lineTo(x + dx, y + dy)
+      const bend = (rand() - 0.5) * 0.63
+      const u = dx * 0.5 - dy * bend
+      const v = dy * 0.5 + dx * bend
+      segment(x, y, u, v, depth - 1)
+      segment(x + u, y + v, dx - u, dy - v, depth - 1)
+      if (depth === 4 && width === 1) arc(x + u, y + v, dy * 0.69, -dx * 0.69, 0.45)
+    }
+    segment(x, y, dx, dy, width === 1 ? 7 : 4)
+    for (const [thickness, color] of [[42, '#460000'], [15, '#920000'], [6, '#00ff00'], [2, '#0000ff']]) {
+      ctx.lineWidth = thickness * width
+      ctx.strokeStyle = color
+      for (const a of [-n, 0, n]) for (const b of [-n, 0, n]) {
+        ctx.setTransform(1, 0, 0, 1, a, b)
+        ctx.stroke(path)
+      }
+    }
+  }
+  arc(0, 104, n, 0, 1)
+  arc(0, 372, n, 0, 1)
+  arc(173, 0, 0, n, 1)
+  const t = new T.CanvasTexture(canvas)
+  t.wrapS = t.wrapT = T.RepeatWrapping
+  t.anisotropy = 4
+  return t
+}
+
+function finish(grain, fabric, lighting, rose, forge) {
   const mat = new T.MeshPhongMaterial({
     vertexColors: true,
     specular: fabric ? 0x111215 : 0x42464b,
@@ -95,7 +139,12 @@ function finish(grain, fabric, lighting, rose) {
     map: grain,
   })
   if (rose) mat.defines = { RECEIVER: 1 }
+  if (forge) mat.defines = { VOLT_FORGE: 1 }
   mat.onBeforeCompile = shader => {
+    if (forge) {
+      shader.uniforms.arcClock = forge
+      shader.uniforms.arcs = { value: forge.film }
+    }
     if (rose) {
       shader.uniforms.rose = rose
       shader.uniforms.film = { value: rose.film }
@@ -125,6 +174,10 @@ function finish(grain, fabric, lighting, rose) {
       varying float edgeMask;
       uniform bool isFabric;
       uniform bool harbor;
+      #ifdef VOLT_FORGE
+        uniform sampler2D arcs;
+        uniform float arcClock;
+      #endif
       #ifdef RECEIVER
         uniform bool rose;
         uniform sampler2D film;
@@ -141,6 +194,18 @@ function finish(grain, fabric, lighting, rose) {
       float wear = texture2D(map, vMapUv).r;
       float grit = texture2D(map, vMapUv*.41).r;
       float chips = edgeMask * (1.-smoothstep(.59,.79,grit));
+      #ifdef VOLT_FORGE
+        vec2 etched = vMapUv * 1.45;
+        vec3 lines = texture2D(arcs, etched).rgb;
+        float trim = smoothstep(.055,.155, diffuseColor.r - diffuseColor.b);
+        float pulse = .5 + .5*sin(arcClock*3.8 - etched.x*8. + etched.y*5.);
+        vec3 obsidian = vec3(.011,.006,.019) + .105*diffuseColor.rgb;
+        diffuseColor.rgb = mix(obsidian, vec3(.69,.32,.064), trim);
+        vec3 energy = vec3(.27,.001,.025)*lines.r + vec3(1.45,.012,.092)*lines.g
+                     + vec3(1.,.64,.52)*lines.b;
+        totalEmissiveRadiance += energy*(.66+.58*pulse)*(1.-trim);
+        totalEmissiveRadiance += vec3(.17,.052,.006)*pow(edgeMask,4.);
+      #endif
       #ifdef RECEIVER
         if (rose) {
           vec3 enamel = texture2D(film,wrapUv).rgb;
@@ -566,10 +631,11 @@ function ammoDisplay(parent, mats, pistol) {
   const panel = new T.Mesh(new T.PlaneGeometry(4.05, 2.59), new T.MeshBasicMaterial({ map: tex }))
   panel.position.z = 1.18
   screen.add(panel)
-  let value
+  let value, capacity
   return (rounds, max) => {
-    if (rounds === value) return
+    if (rounds === value && max === capacity) return
     value = rounds
+    capacity = max
     const color = rounds <= max * 0.25 ? '#ff6236' : '#70f8f2'
     const glass = ctx.createLinearGradient(64, 0, 132, 160)
     glass.addColorStop(0, '#1b333c')
@@ -882,8 +948,6 @@ function sidearm(group, mats) {
   slide.box(steel, 0, 0.11, -3.96, 4.12, 3.59, 21.22, 0.53)
   slide.box(0x545862, 0, 0.02, -4.46, 4.23, 3.37, 18.99, 0.49)
   slide.box(rubber, 0, 1.52, -3.86, 3.65, 0.83, 19.65, 0.26)
-  slide.box(black, 0, 1.88, -13.91, 0.73, 0.76, 0.96, 0.16)
-  slide.box(0xff7043, 0, 2.19, -13.38, 0.36, 0.54, 0.16, 0.07)
   for (let i = 0; i < 6; i++) {
     slide.box(black, -2.13, 0, 4.29 - i * 0.71, 0.11, 2.5, 0.32, 0.045, -0.36)
     if (i < 4) slide.box(rubber, -2.13, 0, -12.6 + i * 0.88, 0.11, 2.13, 0.42, 0.045, -0.36)
@@ -894,8 +958,12 @@ function sidearm(group, mats) {
   for (let i = 0; i < 4; i++) slide.box(black, 0, 1.95, -7.71 - i * 1.28, 1.64, 0.15, 0.55, 0.069)
   for (const z of [-8.51, -2.62]) hexBolt(slide, -2.14, -0.96, z, 0.24)
   for (let i = 0; i < 3; i++) slide.box(red, -2.14, -0.83, -13.21 + i * 0.51, 0.17, 0.93, 0.22, 0.046, -0.32)
-  rearNotch(slide, 6.1, 2.45)
   const mesh = slide.build(group)
+  const irons = new Part(mats.metal)
+  irons.box(black, 0, 1.88, -13.91, 0.73, 0.76, 0.96, 0.16)
+  irons.box(0xff7043, 0, 2.19, -13.38, 0.36, 0.54, 0.16, 0.07)
+  rearNotch(irons, 6.1, 2.45)
+  irons.build(mesh)
   stencil(mesh, 'P15', -2.13, 0.15, -5.72, 4.1, silver)
   return mesh
 }
@@ -1106,6 +1174,7 @@ function rearNotch(p, z, height) {
 
 function specialSidearm(group, mats, energy) {
   const p = new Part(mats.metal)
+  let irons
   p.box(black, 0, -8, 3, 4.2, 12, 5, 0.53, -0.18)
   p.box(steel, 0, -6.98, -1, 2, 0.65, 6, 0.23)
   p.box(steel, 0, -5.3, -4, 2, 3.72, 0.67, 0.19)
@@ -1136,9 +1205,10 @@ function specialSidearm(group, mats, energy) {
     p.cyl(silver, 0, 1, -14.96, 2.27, 13.9, 'z', 12)
     p.cyl(black, 0, -1.51, -14.17, 1.16, 11)
     for (let i = 0; i < 5; i++) p.box(black, 0, 3.17, -10 - i * 1.63, 2.92, 0.35, 0.94, 0.11)
-    p.box(black, 0, 3.4, -19, 0.48, 0.95, 2)
-    p.box(amber, 0, 3.63, -17.95, 0.24, 0.32, 0.11)
-    rearNotch(p, 4.43, 3.97)
+    irons = new Part(mats.metal)
+    irons.box(black, 0, 3.4, -19, 0.48, 0.95, 2)
+    irons.box(amber, 0, 3.63, -17.95, 0.24, 0.32, 0.11)
+    rearNotch(irons, 4.43, 3.97)
     p.box(steel, 0, 1.05, 6.24, 1.16, 3.6, 1.11, 0.23, 0.57)
     const wheel = new Part(mats.metal)
     wheel.cyl(0x69696a, 0, 0, 0, 3.65, 7.91, 'z', 36)
@@ -1153,7 +1223,8 @@ function specialSidearm(group, mats, energy) {
     group.wheel = wheel.build(group)
     stencil(group, 'IRON SIX', -2.04, -0.65, -13.48, 6.4, ivory)
   }
-  p.build(group)
+  const housing = p.build(group)
+  irons?.build(housing)
 }
 
 function drum(group, mats) {
@@ -1244,6 +1315,8 @@ function gunModel(name, mats) {
   if (!pistol) slide = longGun(group, mats, name)
   else if (name === 'pistol') slide = sidearm(group, mats)
   else specialSidearm(group, mats, name === 'plasma')
+  // Capture only the receiver and its moving parts before adding optics and hands.
+  const finishParts = group.children.filter(piece => piece.material === mats.metal)
   const iron = name === 'pistol' || name === 'revolver'
   const sight = iron
     ? { height: name === 'pistol' ? 2.48 : 3.97 }
@@ -1254,6 +1327,11 @@ function gunModel(name, mats) {
   const display = name === 'plasma' || shotgun ? ammoDisplay(group, mats, pistol) : null
   const mag =
     name === 'revolver' ? null : name === 'lmg' ? drum(group, mats) : magazine(group, mats, pistol, shotgun)
+  if (mag) finishParts.push(mag)
+  function setFinish(material = mats.metal) {
+    if (finishParts[0].material === material) return
+    for (const piece of finishParts) piece.material = material
+  }
   if (name === 'smg') mag.scale.set(0.82, 1.3, 0.7)
   if (name === 'sniper') mag.scale.y = 0.58
   triggerHand(group, mats, pistol)
@@ -1270,7 +1348,7 @@ function gunModel(name, mats) {
   const capacity = guns[name].mag
   display?.(capacity, capacity)
   group.visible = false
-  return { name, group, slide, pistol, shotgun, sight, scope, display, mag, muzzle, capacity }
+  return { name, group, slide, pistol, shotgun, sight, scope, display, mag, muzzle, capacity, setFinish }
 }
 
 function casing(parent, mats, shotgun) {
@@ -1456,6 +1534,7 @@ export class Arms {
       swap = 0,
       inspect = 0,
       ammo = 0,
+      forged = false,
       time = 0,
       dx = 0,
       dy = 0,
@@ -1466,6 +1545,14 @@ export class Arms {
       this.rig.add(model.group)
     }
     const gun = this.weapons[weapon]
+    if (forged) {
+      if (!this.forgedFinish) {
+        this.arcClock = { value: 0, film: arcFilm() }
+        this.forgedFinish = finish(this.materials.metal.map, false, this.harbor, null, this.arcClock)
+      }
+      this.arcClock.value = time
+    }
+    gun.setFinish(forged ? this.forgedFinish : undefined)
     if (gun !== this.current) {
       this.current.group.visible = false
       this.current = gun
@@ -1480,7 +1567,7 @@ export class Arms {
       if (gun.sight) gun.sight.optic.visible = !scoped
     }
     group.visible = true
-    gun.display?.(ammo, capacity)
+    gun.display?.(ammo, state.capacity ?? capacity)
     const shot = this.sinceShot
     this.sinceShot += dt
     const pose = ease(reload, 0, 0.23) * (1 - ease(reload, 0.73, 1))
@@ -1627,8 +1714,8 @@ export class Arms {
     this.hand.secondHand.rotation.z = (-(20 + Math.floor(time)) * TAU) / 60
     if (this.ejectAt !== null && shot >= this.ejectAt) this.eject()
     const flash = 1 - ease(shot, 0.007, shotgun ? 0.082 : pistol ? 0.054 : 0.061)
-    this.flash.material.color.setHex(weapon === 'plasma' ? 0x1bffff : 0xffffff)
-    this.blast.color.setHex(weapon === 'plasma' ? cyan : 0xff8e32)
+    this.flash.material.color.setHex(forged ? 0xff215d : weapon === 'plasma' ? 0x1bffff : 0xffffff)
+    this.blast.color.setHex(forged ? 0xff1746 : weapon === 'plasma' ? cyan : 0xff8e32)
     this.flash.visible = flash > 0
     this.flash.position.set(0, 0.14, muzzle - 2.63)
     this.flash.scale.setScalar(
