@@ -46,7 +46,7 @@ function preview(parent, material, rim, id) {
   const { box, pin } = build
   const plasma = id === 'plasma',
     revolver = id === 'revolver'
-  const pistol = plasma || revolver
+  const pistol = plasma || revolver || id === 'pistol'
   const sniper = id === 'sniper',
     compact = id === 'smg',
     heavy = id === 'lmg'
@@ -89,10 +89,14 @@ function preview(parent, material, rim, id) {
     pin(steel, 0.196, 0.075, 0, 0.081, 0.273, true)
     for (let i = 0; i < 4; i++) pin(accent, 0.143 + i * 0.049, 0.075, 0, 0.095, 0.021, true)
     box(accent, -0.109, 0.127, 0, 0.088, 0.035, 0.109)
-  } else {
+  } else if (revolver) {
     pin(brass, 0.018, 0.056, 0, 0.085, 0.143, true)
     pin(steel, 0.196, 0.083, 0, 0.043, 0.245, true)
     box(iron, 0.27, 0.13, 0, 0.033, 0.033, 0.029)
+  } else {
+    box(steel, 0.025, 0.112, 0, 0.395, 0.078, 0.099, 0, 0.011)
+    box(iron, 0.188, 0.16, 0, 0.025, 0.025, 0.028)
+    for (let i = 0; i < 5; i++) box(iron, -0.134 + 0.014 * i, 0.107, 0, 0.009, 0.053, 0.103, -0.16)
   }
   for (const side of [-1, 1]) box(accent, -0.075, 0.066, side * 0.054, 0.095, 0.021, 0.009)
   const model = build.finish()
@@ -101,6 +105,21 @@ function preview(parent, material, rim, id) {
   model.scale.setScalar(pistol ? 1.36 : 1)
   model.visible = false
   return model
+}
+
+export function createForgePreviews(parent) {
+  const metal = new T.MeshPhongMaterial({ vertexColors: true, emissive: 0x37101e, shininess: 50 })
+  metal.polygonOffset = true
+  metal.polygonOffsetFactor = metal.polygonOffsetUnits = 1
+  const rim = new T.LineBasicMaterial({ color: 0xff90a7, transparent: true, opacity: 0.84 })
+  const models = new Map()
+  for (const id of ['pistol', ...prizes]) {
+    const model = preview(parent, metal, rim, id)
+    const size = model.geometry.boundingBox.getSize(new T.Vector3())
+    model.scale.setScalar(Math.min(1.18 / size.x, 0.44 / size.y))
+    models.set(id, model)
+  }
+  return models
 }
 
 function texture(draw) {

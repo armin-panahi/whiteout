@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { guns, weaponStats } from './arsenal.js'
-import { advanceForge, forgeDuration } from './forge.js'
+import { advanceForge, forgeCost, forgeDuration, startForge } from './forge.js'
+import { createForge } from './forge-model.js'
 import { createCache } from './cache-model.js'
 import { MysteryBox, claimTime, cost as boxCost, takeWeapon } from './mystery.js'
 import { Arms } from './arms.js'
@@ -117,12 +118,15 @@ export class Game {
       const scene = new T.Scene()
       const world = await (arena === 'harbor' ? buildHarbor(scene) : buildWorld(scene, arena === 'range'))
       if (!world.range) {
-        const bounds = { x: 2.45, z: 7.55, w: 1.85, h: 0.96, d: 0.95 }
-        const { x, z, w, h, d } = bounds
-        world.cache = createCache(scene, x, z)
-        world.stations.push(world.cache)
-        world.boxes.push(bounds)
-        world.surfaces.add(new T.BoxGeometry(w, h, d).translate(x, h / 2, z), 'metal')
+        const install = (station, w, h, d) => {
+          const { x, z } = station
+          world.stations.push(station)
+          world.boxes.push({ x, z, w, h, d })
+          world.surfaces.add(new T.BoxGeometry(w, h, d).translate(x, h / 2, z), 'metal')
+          return station
+        }
+        world.cache = install(createCache(scene, 2.45, 7.55), 1.85, 0.96, 0.95)
+        world.forge = install(createForge(scene, -1.6, -0.15, world.shine), 2, 2.45, 1.35)
       }
       const nav = new Navigation(world.boxes)
       const hulls = world.boxes.map(
@@ -172,6 +176,7 @@ export class Game {
     this.fx.reset()
     this.box = new MysteryBox(saved?.box)
     this.forgeTime = saved?.forgeTime ?? 0
+    this.introducedForge = !!this.forgeTime
     this.introducedBox = !!saved?.box
     this.impacts.reset()
     this.tracer = null
@@ -537,11 +542,25 @@ export class Game {
   }
   supplies(dt) {
     this.near = this.world.stations.find(s => dist(s, this.p) < 2.35)
+    if (this.world.forge) {
+      const progress = this.forgeTime ? 1 - this.forgeTime / forgeDuration : -1
+      this.world.forge.update(dt, progress, this.p, this.gun)
+      if (this.near === this.world.forge && this.points >= forgeCost) this.introducedForge = true
+      if (
+        !this.introducedForge &&
+        this.points >= forgeCost &&
+        !this.tipTimer &&
+        !this.inventory[this.gun].forged
+      ) {
+        this.introducedForge = true
+        this.tip('ارتقای سلاح آماده است · نشان صاعقهٔ صورتی روی رادار', 3)
+      }
+    }
     if (this.world.cache) {
       const cue = this.box.step(dt)
       if (cue) this.audio.play(cue)
       if (cue === 'boxClose') this.tip('زمان دریافت سلاح تمام شد')
-      if (!this.introducedBox && this.points >= boxCost && !this.tipTimer) {
+      if (!this.introducedBox && this.points >= boxCost && !this.tipTimer && !this.forgeTime && !this.near) {
         this.introducedBox = true
         this.tip('جعبهٔ شانسی آماده است · علامت سؤال طلایی روی رادار', 3)
       }
@@ -604,8 +623,20 @@ export class Game {
       this.tip(fa(boxCost - this.points) + ' امتیاز کم داری')
     }
   }
+  useForge() {
+    const result = startForge(this)
+    if (result === 'started') {
+      this.introducedForge = true
+      this.tipTimer = 0
+      this.audio.play('forgeStart')
+    } else if (result === 'poor') {
+      this.audio.play('fail')
+      this.tip(fa(forgeCost - this.points) + ' امتیاز کم داری')
+    } else if (result === 'busy') this.tip('لحظه‌ای صبر کن')
+  }
   buy() {
     if (!this.near) return
+    if (this.near.id === 'forge') return this.useForge()
     if (this.near.id === 'box') return this.useBox()
     const { id } = this.near,
       [, cost] = this.offer(id)
@@ -1118,15 +1149,15 @@ export class Game {
       c.strokeRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d)
     }
     for (const s of this.world.stations) {
-      if (s.id === 'box') continue
+      if (s.id === 'box' || s.id === 'forge') continue
       c.fillStyle = s.color
       c.fillRect(s.x - 0.78, s.z - 0.78, 1.56, 1.56)
     }
     c.restore()
-    if (this.world.cache) {
-      const box = this.world.cache
-      const dx = box.x - this.p.x,
-        dz = box.z - this.p.z
+    for (const station of [this.world.cache, this.world.forge]) {
+      if (!station) continue
+      const dx = station.x - this.p.x,
+        dz = station.z - this.p.z
       const distance = max(0.01, hypot(dx, dz))
       const k = clamp(distance * 7, 31, 134) / distance
       c.save()
@@ -1134,12 +1165,25 @@ export class Game {
       c.rotate(-this.yaw)
       c.beginPath()
       c.arc(0, 0, 13, 0, 2 * PI)
-      c.fillStyle = box.color
+      c.fillStyle = station.color
       c.fill()
       c.fillStyle = '#151821'
-      c.font = 'bold 23px Arial'
-      c.textAlign = 'center'
-      c.fillText('?', 0, 8)
+      if (station.id === 'forge') {
+        c.beginPath()
+        c.moveTo(0, -10)
+        c.lineTo(7, -10)
+        c.lineTo(2, -2)
+        c.lineTo(7, -2)
+        c.lineTo(-5, 11)
+        c.lineTo(-1, 2)
+        c.lineTo(-7, 2)
+        c.closePath()
+        c.fill()
+      } else {
+        c.font = 'bold 23px Arial'
+        c.textAlign = 'center'
+        c.fillText('?', 0, 8)
+      }
       c.restore()
     }
     if (this.exitOpen) {
@@ -1188,12 +1232,33 @@ export class Game {
     c.fill()
     c.restore()
   }
+  forgeHud() {
+    const panel = $('forge')
+    panel.hidden = this.near?.id !== 'forge' && !this.forgeTime
+    if (panel.hidden) return
+    const done = !!this.inventory[this.gun].forged
+    const phase = this.forgeTime ? 'charging' : done ? 'complete' : 'idle'
+    if (panel.dataset.phase !== phase) panel.dataset.phase = phase
+    const upgraded = weaponStats(this.gun, { forged: true })
+    set('forgeName', guns[this.gun].name + '  →  ' + upgraded.name)
+    const key = this.input.touch ? '' : '[ E ]  '
+    let detail = key + 'ارتقا  ·  ' + fa(forgeCost) + ' امتیاز'
+    let progress = min(1, this.points / forgeCost)
+    if (this.forgeTime) {
+      progress = 1 - this.forgeTime / forgeDuration
+      detail = 'در حال ارتقا  ·  ' + fa(Math.floor(progress * 100)) + '٪'
+    } else if (done) {
+      progress = 1
+      detail = 'ارتقایافته  ·  آسیب دوبرابر'
+    }
+    set('forgeAction', detail)
+    $('forgeBar').style.transform = 'scaleX(' + progress + ')'
+  }
   boxHud() {
     const { phase, remaining, preview } = this.box
     const near = this.near?.id === 'box'
     const panel = $('mystery')
-    panel.hidden = !near && phase === 'idle'
-    set('use', near && phase === 'ready' ? 'بردار' : 'خرید')
+    panel.hidden = !$('forge').hidden || (!near && phase === 'idle')
     if (panel.hidden) return
     if (panel.dataset.phase !== phase) panel.dataset.phase = phase
     const key = this.input.touch ? '' : '[ E ]  '
@@ -1294,8 +1359,11 @@ export class Game {
     $('bonus').style.opacity = clamp(this.scoreTimer * 2.5)
     $('bonus').style.top = 43 + this.scoreTimer * 4 + '%'
     let hint = ''
+    this.forgeHud()
     this.boxHud()
-    if (this.near && this.near.id !== 'box') {
+    const atForge = this.near?.id === 'forge'
+    const atBox = this.near?.id === 'box'
+    if (this.near && !atBox && !atForge && !this.forgeTime) {
       const [label, cost] = this.offer(this.near.id)
       hint =
         label +
@@ -1305,17 +1373,22 @@ export class Game {
       $('hint').style.borderColor = this.near.color
     }
     set('hint', hint)
-    $('use').hidden = !this.near || (this.near.id === 'box' && this.box.phase === 'rolling')
+    set('use', atForge ? 'ارتقا' : atBox && this.box.phase === 'ready' ? 'بردار' : 'خرید')
+    $('use').hidden =
+      !this.near || !!this.forgeTime || (atForge && !!inv.forged) || (atBox && this.box.phase === 'rolling')
+    $('touch').classList.toggle('charging', !!this.forgeTime)
     if (this.tipTimer <= 0)
       set(
         'action',
-        this.reload
-          ? 'تعویض خشاب'
-          : this.instant
-            ? 'تک‌تیر  ' + Math.ceil(this.instant).toLocaleString('fa-IR')
-            : !inv.rounds && !inv.stock
-              ? 'سلاح را عوض کن'
-              : ''
+        this.forgeTime
+          ? ''
+          : this.reload
+            ? 'تعویض خشاب'
+            : this.instant
+              ? 'تک‌تیر  ' + Math.ceil(this.instant).toLocaleString('fa-IR')
+              : !inv.rounds && !inv.stock
+                ? 'سلاح را عوض کن'
+                : ''
       )
     if (this.world.range) {
       const accuracy = Math.round((100 * this.rangeHits) / max(1, this.rangeShots))

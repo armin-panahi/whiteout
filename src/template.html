@@ -197,7 +197,15 @@
       <div id="round"></div>
       <div id="bonus" dir="rtl"></div>
       <div id="hint" dir="rtl"></div>
-      <div id="mystery" dir="rtl" hidden>
+      <div id="forge" class="station" dir="rtl" hidden>
+        <b aria-hidden="true"><svg><use href="#volt" /></svg></b>
+        <div>
+          <strong id="forgeName" dir="ltr"></strong>
+          <span id="forgeAction"></span>
+        </div>
+        <i id="forgeBar"></i>
+      </div>
+      <div id="mystery" class="station" dir="rtl" hidden>
         <b aria-hidden="true">?</b>
         <div>
           <strong id="boxName" dir="auto"></strong>
@@ -307,6 +315,11 @@
         </div>
         <div id="help" hidden>
           <p>
+            صاعقهٔ صورتی روی رادار محل دستگاه VOLT FORGE است. کنار دستگاه با E یا «ارتقا» ۵۰۰۰ امتیاز خرج کن.
+            سلاحی که در دست داری بعد از ۲٫۴ ثانیه با آسیب دوبرابر و مهمات بیشتر برمی‌گردد. تا آن موقع می‌توانی
+            حرکت کنی و چاقو بزنی. هر سلاح یک بار ارتقا می‌گیرد.
+          </p>
+          <p>
             روی رادار دنبال علامت سؤال طلایی بگرد. کنار جعبه با E یا «خرید» ۹۵۰ امتیاز خرج کن. بعد از قرعه،
             ۱۰ ثانیه وقت داری با E یا «بردار» سلاح را بگیری. اگر دو سلاح داری، جایزه جای سلاحی را می‌گیرد
             که در دست داری.
@@ -350,7 +363,7 @@
               <kbd>G</kbd>
             </label>
             <label>
-              خرید یا برداشتن جایزه
+              خرید، ارتقا یا برداشتن جایزه
               <kbd>E</kbd>
             </label>
             <label>
