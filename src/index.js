@@ -21,6 +21,7 @@ const opts = {
   sensitivity: 100,
   gain: 70,
   angle: 71,
+  finish: 'graphite',
   shake: true,
   muted: false,
   best: 0,
@@ -121,6 +122,11 @@ document.addEventListener('fullscreenchange', () =>
     ? choose('full', 'shrink', 'خروج از تمام‌صفحه')
     : choose('full', 'expand', 'تمام‌صفحه')
 )
+$('finish').value = opts.finish
+$('finish').onchange = () => {
+  opts.finish = $('finish').value
+  save()
+}
 for (const id of ['sensitivity', 'quality', 'gain', 'angle', 'shake']) {
   const prop = id === 'shake' ? 'checked' : 'value'
   $(id)[prop] = opts[id]
@@ -432,6 +438,7 @@ $('load').onclick = () => game.action('KeyR')
 $('throw').onclick = () => game.action('KeyG')
 $('use').onclick = () => game.action('KeyE')
 $('change').onclick = () => game.action('KeyQ')
+$('inspect').onclick = () => game.action('KeyF')
 
 const wind = $('wind'),
   ctx = wind.getContext('2d')

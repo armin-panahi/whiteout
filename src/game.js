@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { Arms } from './arms.js'
+import { Optics } from './optics.js'
 import { Recoil, nextShotDelay, pelletOffset } from './gunplay.js'
 import { buildWorld } from './world.js'
 import { buildHarbor } from './harbor.js'
@@ -99,6 +100,7 @@ export class Game {
       alpha: false,
     })
     this.renderer.autoClear = false
+    this.optics = new Optics()
     this.renderer.shadowMap.type = T.PCFShadowMap
     this.burst = new T.PointLight(0xff9944, 0, 6)
     this.pool = []
@@ -165,6 +167,7 @@ export class Game {
     const ratio = min(devicePixelRatio, [0.8, 1, 1.5][q], Math.sqrt([745000, 1800000, 3400000][q] / (w * h)))
     this.renderer.setPixelRatio(ratio)
     this.renderer.setSize(w, h, false)
+    this.optics.resize(this.renderer, q)
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
     this.renderer.shadowMap.enabled = q > 0
@@ -230,6 +233,7 @@ export class Game {
       intermission: 0,
       spawnTimer: 0,
       shot: 0,
+      inspect: 0,
       kick: 0,
       ads: 0,
       gun: 'rifle',
@@ -600,6 +604,13 @@ export class Game {
     this.tipTimer = t
   }
   action(key) {
+    if (key === 'KeyF') {
+      if (this.inspect) this.inspect = 0
+      else if (!(this.reload || this.swapping || this.melee || this.throwTime || this.input.aim || this.input.fire)) {
+        this.inspect = 0.001
+        this.audio.play('inspect')
+      }
+    }
     if (key === 'KeyG') this.throwGrenade()
     if (key === 'KeyR') this.load()
     if (key === 'KeyE') this.buy()
@@ -641,7 +652,8 @@ export class Game {
   move(dt) {
     const i = this.input,
       k = i.keys
-    const speed = this.opts.sensitivity * 0.000022 * (1 - this.ads * 0.37)
+    const zoom = this.gun === 'rifle' ? 0.61 : 0.37
+    const speed = this.opts.sensitivity * 0.000022 * (1 - this.ads * zoom)
     this.yaw -= speed * i.dx
     this.pitch = clamp(this.pitch - speed * i.dy, -1.43, 1.43)
     let side = +k.has('KeyD') - k.has('KeyA') + i.side,
@@ -651,8 +663,8 @@ export class Game {
         forward > 0.1 &&
         (k.has('ShiftLeft') || k.has('ShiftRight') || i.forward > 0.84) &&
         !(i.fire || i.aim || this.reload || this.melee)
-    const aim = i.aim && !(this.reload || this.swapping || this.melee)
-    this.ads = mix(this.ads, aim ? 1 : 0, 16, dt)
+    const aim = i.aim && !(this.reload || this.swapping || this.melee || this.throwTime)
+    this.ads = mix(this.ads, aim ? 1 : 0, aim ? 13 : 20, dt)
     this.sprint = mix(this.sprint, run ? 1 : 0, 10, dt)
     this.walk = mix(this.walk, min(1, len), 11, dt)
     const step = (dt * (run ? 6.55 : aim ? 2.31 : 4.15) * (this.perks.has('stride') ? 1.18 : 1)) / max(1, len)
@@ -704,7 +716,8 @@ export class Game {
           this.recoil.side * 0.8),
       'YXZ'
     )
-    c.fov = this.opts.angle + this.sprint * 6 - this.ads * 22 + shake * this.recoil.lift * 22
+    const focus = this.gun === 'rifle' ? 14 : 22
+    c.fov = this.opts.angle + this.sprint * 6 - this.ads * focus + shake * this.recoil.lift * 22
     c.updateProjectionMatrix()
     c.updateMatrixWorld()
   }
@@ -943,6 +956,12 @@ export class Game {
       (this.gun === 'shotgun' ? 23 : this.gun === 'pistol' ? 8 : 13) * (this.opts.shake ? 1 : 0.55)
   }
   weapons(dt) {
+    if (this.inspect) {
+      const { fire, tap, aim } = this.input
+      this.inspect += dt / 4
+      if (this.inspect >= 1 || fire || tap || aim || this.reload || this.swapping || this.melee || this.throwTime)
+        this.inspect = 0
+    }
     const previous = this.shot
     this.shot = max(0, this.shot - dt)
     this.kick = mix(this.kick, 0, 14, dt)
@@ -1128,7 +1147,7 @@ export class Game {
       this.damage + (this.health <= 30 ? 0.32 + 0.09 * sin(this.time * 5) : 0)
     )
     $('cross').style.opacity =
-      this.reload || this.melee || this.swapping || this.ads > 0.59 ? 0 : 1 - this.ads
+      this.reload || this.melee || this.swapping || this.inspect || this.ads > 0.59 ? 0 : 1 - this.ads
     const focalLength = innerHeight / (2 * Math.tan((this.camera.fov * PI) / 360))
     const gap = max(4, focalLength * this.spread(guns[this.gun]))
     $('cross').style.setProperty('--gap', gap + 'px')
@@ -1169,8 +1188,10 @@ export class Game {
   }
   render(dt) {
     const i = this.input
+    this.arms.setFinish(this.opts.finish)
     this.arms.update(dt, {
       weapon: this.gun,
+      inspect: this.inspect,
       harbor: this.arena === 'harbor',
       shake: this.opts.shake,
       ads: this.ads,
@@ -1201,8 +1222,8 @@ export class Game {
         this.tracer = null
       }
     }
-    this.renderer.clear()
-    this.renderer.render(this.scene, this.camera)
+    const scope = this.gun === 'rifle' ? T.MathUtils.smoothstep(this.ads, 0.88, 0.98) : 0
+    this.optics.render(this.renderer, this.scene, this.camera, this.world, scope)
     this.arms.render(this.renderer)
   }
   tick(dt) {
@@ -1251,8 +1272,8 @@ export class Game {
     this.camera.position.set(-1.3, 1.67 + this.exitTime * 0.86, 3.8 + this.exitTime * 1.95)
     this.camera.lookAt(this.extraction.craft.airframe.position)
     this.world.update(dt, sceneTime, this.camera, this.audio, this.opts.quality)
-    this.renderer.clear()
-    this.renderer.render(this.scene, this.camera)
+    this.camera.updateMatrixWorld()
+    this.optics.render(this.renderer, this.scene, this.camera, this.world, 0)
     if (this.exitTime > 4.8) this.end(this)
   }
 }

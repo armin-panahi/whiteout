@@ -205,6 +205,7 @@
           <svg><use href="#frag" /></svg>
         </button>
         <button id="change">تعویض</button>
+        <button id="inspect">بررسی</button>
         <button id="load">خشاب</button>
         <button id="use">خرید</button>
         <button id="paws" aria-label="توقف">Ⅱ</button>
@@ -262,6 +263,13 @@
             </select>
           </label>
           <label>
+            ظاهر تفنگ K-30
+            <select id="finish">
+              <option value="graphite">گرافیت</option>
+              <option value="rose">صورتی و طلایی</option>
+            </select>
+          </label>
+          <label>
             میدان دید
             <input id="angle" type="range" min="55" max="88" step="1" />
           </label>
@@ -288,6 +296,10 @@
             <label>
               شلیک و نشانه‌گیری
               <b>کلیک چپ و راست</b>
+            </label>
+            <label>
+              بررسی سلاح
+              <kbd>F</kbd>
             </label>
             <label>
               تعویض خشاب

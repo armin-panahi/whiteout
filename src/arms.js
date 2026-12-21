@@ -21,6 +21,8 @@ const red = 0xda3920,
   amber = 0xe9a031,
   cyan = 0x65f9ff
 const vec = (x, y, z) => new T.Vector3(x, y, z)
+const graphite = 0x484947,
+  brass = 0xc39144
 
 // Small, repeatable grain in object space. Scratch density and direction are
 // independent of resolution, so the detail stays put throughout the reload.
@@ -50,36 +52,105 @@ function grainTexture() {
   return texture
 }
 
-function finish(grain, fabric, lighting) {
+// A repeating hydrographic film, wrapped in receiver space. Keep the hardware,
+// inlaid brass, glass and rubber unpainted when changing the receiver finish.
+function roseFilm() {
+  const c = document.createElement('canvas')
+  const size = 512
+  c.width = c.height = size
+  const ctx = c.getContext('2d')
+  let seed = 1932
+  const roll = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  ctx.fillStyle = '#e36c9f'
+  ctx.fillRect(0, 0, size, size)
+  for (const ink of ['#ad305e', '#f593b5', '#fde2db', '#cf417d']) {
+    ctx.fillStyle = ink
+    for (let i = 0; i < 36; i++) {
+      const path = new Path2D()
+      const x = roll() * size,
+        y = roll() * size
+      const w = 12 + roll() ** 2 * 112
+      path.moveTo(x, y)
+      path.bezierCurveTo(x + w * 0.5, y - w * 0.7, x + w * 0.8, y + w * 0.1, x + w, y - w * 0.5)
+      path.bezierCurveTo(x + w * 0.6, y + w * 0.35, x + w * 0.4, y - w * 0.3, x, y)
+      for (const u of [-size, 0])
+        for (const v of [-size, 0, size]) {
+          ctx.setTransform(1, 0, 0, 1, u, v)
+          ctx.fill(path)
+        }
+    }
+  }
+  const film = new T.CanvasTexture(c)
+  film.colorSpace = T.SRGBColorSpace
+  film.wrapS = film.wrapT = T.RepeatWrapping
+  return film
+}
+
+function finish(grain, fabric, lighting, rose) {
   const mat = new T.MeshPhongMaterial({
     vertexColors: true,
-    specular: fabric ? 0x151619 : 0x525965,
-    shininess: fabric ? 11 : 67,
+    specular: fabric ? 0x111215 : 0x42464b,
+    shininess: fabric ? 16 : 94,
     map: grain,
   })
+  if (rose) mat.defines = { RECEIVER: 1 }
   mat.onBeforeCompile = shader => {
+    if (rose) {
+      shader.uniforms.rose = rose
+      shader.uniforms.film = { value: rose.film }
+    }
     shader.uniforms.harbor = lighting
     shader.uniforms.isFabric = { value: fabric }
     shader.vertexShader =
-      'attribute float bevel; varying float edgeMask;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n edgeMask = bevel;')
+      `attribute float bevel; varying float edgeMask;
+      #ifdef RECEIVER
+        attribute float paint;
+        varying float coat;
+        varying vec2 wrapUv;
+      #endif
+      ` +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        edgeMask = bevel;
+        #ifdef RECEIVER
+          coat = paint;
+          wrapUv = (position.zy+vec2(.48,-.77)*position.x)/13.;
+        #endif
+      `
+      )
     shader.fragmentShader =
       `
       varying float edgeMask;
       uniform bool isFabric;
       uniform bool harbor;
+      #ifdef RECEIVER
+        uniform bool rose;
+        uniform sampler2D film;
+        varying float coat;
+        varying vec2 wrapUv;
+      #endif
     ` + shader.fragmentShader
     shader.fragmentShader = shader.fragmentShader
+      .replace('#include <color_fragment>', '')
       .replace(
         '#include <map_fragment>',
         `
+      #include <color_fragment>
       float wear = texture2D(map, vMapUv).r;
       float grit = texture2D(map, vMapUv*.41).r;
-      float chips = edgeMask * (1.-smoothstep(.59,.87,grit));
+      float chips = edgeMask * (1.-smoothstep(.59,.79,grit));
+      #ifdef RECEIVER
+        if (rose) {
+          vec3 enamel = texture2D(film,wrapUv).rgb;
+          if (coat > .01) diffuseColor.rgb = enamel*(.16+.78*coat);
+          diffuseColor.rgb += vec3(.45,.25,.16)*smoothstep(.93,.99,wear)*coat;
+        }
+      #endif
       if (isFabric) {
         vec2 weave = sin(520.*vMapUv);
         float visibility = 1.-smoothstep(.0012,.006,length(fwidth(vMapUv)));
-        diffuseColor.rgb *= 1.+(wear-.87)*.88+weave.x*weave.y*visibility*.31;
+        diffuseColor.rgb *= .76+(wear-.87)*1.31+weave.x*weave.y*visibility*.43;
       } else {
         diffuseColor.rgb *= 1.+(wear-.87)*1.13+(grit-.87)*.44;
         diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.39,.42,.46),chips*.6);
@@ -92,7 +163,7 @@ function finish(grain, fabric, lighting) {
       vec3 viewDir = normalize(vViewPosition);
       float edge = 1.0 - abs(dot(normal,viewDir));
       if (isFabric) {
-        outgoingLight += vec3(.034,.043,.05)*pow(edge,3.);
+        outgoingLight += vec3(.028,.03,.033)*pow(edge,3.);
       } else {
         // A broad sky reflection and two narrower strip lights read across the
         // bevels as the weapon rotates. No environment-map render pass.
@@ -147,6 +218,10 @@ class Part {
     }
     g.setAttribute('color', new T.BufferAttribute(colors, 3))
     g.setAttribute('bevel', new T.BufferAttribute(bevel, 1))
+    if (this.material.defines?.RECEIVER) {
+      const coat = color === graphite ? 1 : color === steel ? 0.38 : color === rubber ? 0.12 : 0
+      g.setAttribute('paint', new T.BufferAttribute(new Float32Array(count).fill(coat), 1))
+    }
     this.pieces.push(g)
   }
   box(c, x, y, z, w, h, d, r = 0.06, rx, ry, rz) {
@@ -194,8 +269,9 @@ function rail(p, y, z, n) {
 
 // Keep the centre of the reflex glass clear. The thin-film tint and reflection
 // move out toward the rim as the player comes into alignment.
-function coatedGlass(grain, harbor) {
+function coatedGlass(grain, harbor, scope = false) {
   return new T.ShaderMaterial({
+    defines: scope ? { SCOPE: 1 } : {},
     transparent: true,
     depthWrite: false,
     uniforms: { grain: { value: grain }, harbor, aim: { value: 0 } },
@@ -204,7 +280,11 @@ function coatedGlass(grain, harbor) {
       varying float tilt;
       void main() {
         vec4 eye = modelViewMatrix*vec4(position,1.);
-        plane = position.xy/vec2(3.82,3.01);
+        #ifdef SCOPE
+          plane = position.xy/3.66;
+        #else
+          plane = position.xy/vec2(3.82,3.01);
+        #endif
         tilt = dot(normalize(eye.xyz), normalize(modelViewMatrix[0].xyz));
         gl_Position = projectionMatrix*eye;
       }`,
@@ -225,13 +305,147 @@ function coatedGlass(grain, harbor) {
         vec3 sky = harbor ? vec3(.29,.55,.95) : vec3(.87,.41,.13);
         vec3 coat = mix(tint,sky,clamp(flare*.92+slant*.43,0.,1.));
         float opacity = .036+.155*edge+transmission*(.085+.26*flare+.122*slant+.17*dust);
+        #ifdef SCOPE
+          float rim = smoothstep(.5,1.,length(plane));
+          float reflection = smoothstep(-.16,.41,plane.y + tilt*1.65 + plane.x*.29);
+          coat = mix(vec3(.006,.009,.017), vec3(.039,.145,.154), reflection);
+          coat += vec3(.29,.33,.41)*flare + vec3(.36,.14,.08)*slant;
+          opacity = mix(.77+.21*rim, .026+.14*rim, aim);
+        #endif
         gl_FragColor=vec4(coat,opacity);
         #include <colorspace_fragment>
       }`,
   })
 }
 
+const aperture = 5.15,
+  objectiveZ = -4
+
+// Conical bore with a machined lip at each end. The front opening determines
+// the apparent field stop, even looking through the smaller ocular lens.
+function hybridOptic(group, mats) {
+  const height = 9.54
+  const optic = new T.Group()
+  optic.position.y = height
+  group.add(optic)
+  const tube = new Part(mats.metal)
+  const turn = (color, section) => {
+    const profile = [...section, section[0]].map(([r, z]) => new T.Vector2(r, z))
+    tube.add(new T.LatheGeometry(profile, 80), color, 0, 0, 0, PI / 2)
+  }
+  turn(black, [
+    [aperture, objectiveZ],
+    [5.66, -4],
+    [5.78, -3.72],
+    [5.76, -1.96],
+    [4.6, 0.77],
+    [4.49, 3.1],
+    [4.31, 3.35],
+    [3.71, 3.35],
+    [3.63, 3.18],
+  ])
+  turn(graphite, [
+    [5.38, -3.68],
+    [5.86, -3.68],
+    [5.86, -1.83],
+    [4.56, 1.12],
+    [4.12, 0.53],
+  ])
+  turn(rubber, [
+    [4.29, 0.72],
+    [4.72, 0.72],
+    [4.72, 2.64],
+    [4.32, 2.88],
+  ])
+  turn(steel, [
+    [4.19, 2.82],
+    [4.53, 2.82],
+    [4.53, 3.12],
+    [4.25, 3.23],
+  ])
+  turn(grey, [
+    [3.74, 3.25],
+    [3.87, 3.25],
+    [3.87, 3.38],
+    [3.8, 3.4],
+  ])
+  turn(0x171717, [
+    [3.97, 3.29],
+    [4.23, 3.29],
+    [4.22, 3.42],
+    [4.03, 3.42],
+  ])
+  for (let i = 0; i < 80; i++) {
+    const a = (i * TAU) / 80
+    tube.box(black, 4.74 * sin(a), 4.74 * cos(a), 1.75, 0.19, 0.14, 1.36, 0, 0, 0, -a)
+    if (i % 5 === 0)
+      tube.box(i === 0 ? brass : grey, 4.11 * sin(a), 4.11 * cos(a), 3.43, 0.052, 0.23, 0.024, 0, 0, 0, -a)
+  }
+  tube.box(black, 0, -5.93, 0, 6.37, 1.24, 8.44, 0.22)
+  tube.box(steel, 0, -5.33, 1.18, 5.47, 1.3, 5.64, 0.16)
+  tube.box(rubber, 0, -5.62, 4.03, 4.3, 0.97, 0.44, 0.12)
+  for (const dir of [-1, 1]) {
+    tube.cyl(steel, 1.56 * dir, -5.66, 4.3, 0.31, 0.14)
+    tube.cyl(black, 1.56 * dir, -5.66, 4.39, 0.18, 0.07, 'z', 6)
+    tube.cyl(black, -3.31, -5.86, dir * 2.57, 0.81, 0.95, 'x')
+    tube.cyl(grey, -3.88, -5.86, dir * 2.57, 0.58, 0.26, 'x', 6)
+  }
+  // Windage adjustment, elevation knob and cold-shoe offset sight.
+  tube.cyl(black, -5.57, 0, -1.38, 1.54, 1.46, 'x', 28)
+  tube.cyl(steel, -6.41, 0, -1.38, 1.49, 0.64, 'x', 28)
+  tube.cyl(rubber, -6.76, 0, -1.38, 1.31, 0.17, 'x', 28)
+  tube.box(silver, -6.86, 0, -1.38, 0.05, 0.13, 1.65, 0, 0.51)
+  tube.cyl(black, 0, 5.74, -1.38, 1.49, 0.89, 'y', 28)
+  tube.cyl(grey, 0, 6.14, -1.38, 1.52, 0.31, 'y', 28)
+  for (let i = 0; i < 28; i++) {
+    const a = (i * TAU) / 28
+    tube.box(black, -6.37, 1.48 * cos(a), -1.38 + 1.48 * sin(a), 0.61, 0.14, 0.14, 0, a)
+    tube.box(rubber, 1.5 * sin(a), 6.12, -1.38 + 1.5 * cos(a), 0.14, 0.4, 0.14, 0, 0, a)
+  }
+  tube.join(steel, [1.32, -5.57, -0.52], [5.79, -5.57, -0.52], 0.78)
+  const cant = -0.7
+  const offset = (color, x, y, w, h, d) =>
+    tube.box(
+      color,
+      7.3 + x * cos(cant) - y * sin(cant),
+      -3.1 + x * sin(cant) + y * cos(cant),
+      -0.48,
+      w,
+      h,
+      d,
+      0.14,
+      0,
+      0,
+      cant
+    )
+  offset(black, 0, -2.2, 5.5, 1.65, 4.91)
+  offset(graphite, 0, -1.64, 5.29, 0.81, 3.65)
+  offset(black, 0, 2.62, 3.78, 0.49, 1.36)
+  for (const side of [-1, 1]) {
+    offset(black, side * 2.36, 0.19, 0.42, 3.89, 1.39)
+    const corner = (x, y) => [
+      7.3 + x * cos(cant) - y * sin(cant),
+      -3.1 + x * sin(cant) + y * cos(cant),
+      -0.48,
+    ]
+    tube.join(black, corner(side * 2.36, 1.95), corner(side * 1.67, 2.62), 0.39)
+  }
+  tube.cyl(brass, 7.22, -5.67, 1.87, 0.63, 0.37, 'z', 20)
+  tube.cyl(black, 7.22, -5.67, 2.12, 0.36, 0.17, 'z', 6)
+  tube.build(optic)
+  // Keep the front rail and muzzle out of the optical path. This mask runs
+  // only in the weapon pass, preserving the already-rendered scene colour.
+  const mask = new T.Mesh(new T.CircleGeometry(aperture, 80), new T.MeshBasicMaterial({ colorWrite: false }))
+  mask.renderOrder = -1
+  mask.position.z = objectiveZ
+  const glass = new T.Mesh(new T.CircleGeometry(3.66, 80), mats.scopeLens)
+  glass.position.z = 3.17
+  optic.add(mask, glass)
+  return height
+}
+
 function optics(group, mats, pistol, shotgun) {
+  if (!pistol && !shotgun) return hybridOptic(group, mats)
   const p = new Part(mats.metal),
     light = new Part(mats.light)
   const height = pistol ? 4.42 : 7.72
@@ -381,8 +595,42 @@ function stencil(parent, name, x, y, z, width, materialColor = black) {
   const ctx = canvas.getContext('2d')
   ctx.fillStyle = '#fff'
   ctx.textAlign = 'center'
-  ctx.font = '900 159px Arial'
-  ctx.fillText(name, 256, 140)
+  if (name === 'K-30') {
+    ctx.fillStyle = '#181a1d'
+    ctx.beginPath()
+    ctx.roundRect(2, 20, 508, 150, 66)
+    ctx.fill()
+    ctx.strokeStyle = ctx.fillStyle = '#e9c182'
+    ctx.lineWidth = 5
+    ctx.beginPath()
+    ctx.roundRect(12, 31, 488, 128, 57)
+    ctx.stroke()
+    ctx.font = 'bold 73px Arial'
+    ctx.fillText(name, 256, 109)
+    ctx.font = 'bold 22px Consolas'
+    ctx.fillText('W H I T E O U T', 256, 141)
+    // Mirrored sprigs in the inlay.
+    for (const sign of [-1, 1]) {
+      ctx.setTransform(sign, 0, 0, 1, 256, 95)
+      ctx.beginPath()
+      ctx.moveTo(95, 29)
+      ctx.quadraticCurveTo(159, 32, 206, -24)
+      ctx.stroke()
+      for (let i = 0; i < 5; i++) {
+        const x = 119 + i * 18,
+          y = 16 - i * i * 2.25
+        ctx.beginPath()
+        ctx.ellipse(x, y, 13, 5, -1.02, 0, TAU)
+        ctx.fill()
+        ctx.beginPath()
+        ctx.ellipse(x + 11, y + 15, 11, 4, -0.22, 0, TAU)
+        ctx.fill()
+      }
+    }
+  } else {
+    ctx.font = '900 159px Arial'
+    ctx.fillText(name, 256, 140)
+  }
   const map = new T.CanvasTexture(canvas)
   map.anisotropy = 4
   const marking = new T.Mesh(
@@ -421,8 +669,8 @@ function magazine(parent, mats, pistol, shotgun) {
 function longGun(group, mats, shotgun) {
   const p = new Part(mats.metal),
     led = new Part(mats.light)
-  const accent = shotgun ? amber : red,
-    paint = shotgun ? 0x645e51 : ivory
+  const accent = shotgun ? amber : brass,
+    paint = shotgun ? 0x645e51 : graphite
   // Receiver and a recessed channel for the charging handle.
   p.box(rubber, 0, -0.52, -4.04, 5.86, 6.51, 21.22, 0.54)
   p.box(steel, 0, -1.89, 9.21, 5.5, 4.06, 7.23, 0.53)
@@ -489,7 +737,7 @@ function longGun(group, mats, shotgun) {
     p.cyl(grey, s * 2.23, 1.42, 7.77, 0.237, 0.16, 'z', 12)
     p.cyl(black, s * 2.23, 1.42, 7.87, 0.124, 0.09, 'z', 6)
   }
-  stencil(group, shotgun ? 'H-8' : 'K-30', -3.119, -1.99, -3.09, 5.62, shotgun ? ivory : black)
+  stencil(group, shotgun ? 'H-8' : 'K-30', -3.119, -1.99, -3.09, shotgun ? 5.62 : 6.35, ivory)
   // Grip, trigger, hand guard.
   p.box(rubber, 0, -8.89, 6.69, 3.91, 13.07, 5.02, 0.58, -0.26)
   p.box(steel, 0, -8.81, 0.87, 2.06, 0.74, 8.04, 0.26)
@@ -530,6 +778,20 @@ function longGun(group, mats, shotgun) {
       p.box(amber, -4.88, -1.69, 1.81 + i * 1.69, 0.07, 0.29, 0.43, 0.031)
     }
   } else {
+    // Recessed selector and indexed safety catch, just above the grip.
+    p.cyl(black, -3.36, -2.05, 2.99, 0.87, 0.38, 'x', 24)
+    p.cyl(steel, -3.62, -2.05, 2.99, 0.71, 0.25, 'x', 24)
+    p.box(black, -3.79, -2.24, 3.78, 0.35, 0.63, 2.62, 0.15, 0.26)
+    p.box(brass, -3.99, -2.09, 3.05, 0.06, 0.12, 0.73, 0.02, 0.26)
+    for (let i = 0; i < 4; i++)
+      p.box(grey, -3.99, -2.33 - i * 0.054, 4.1 + i * 0.21, 0.08, 0.53, 0.096, 0.02, 0.26)
+    for (const sign of [-1, 1]) {
+      const x = sign * 2.8
+      p.box(graphite, x, -1.86, 15.62, 0.5, 3.73, 6.11, 0.23)
+      for (let i = 0; i < 5; i++)
+        p.box(black, x * 1.08, -1.83, 13.77 + i * 0.91, 0.21, 2.47, 0.39, 0.095, 0.46)
+      p.cyl(brass, x * 1.1, -2.4, 18.26, 0.29, 0.17, 'x', 6)
+    }
     p.box(paint, 0, -0.52, -26.43, 5.76, 5.98, 23.01, 0.67)
     p.box(steel, 0, -3.22, -26.19, 4.92, 1.38, 22.37, 0.39)
     p.box(black, 0, 2.39, -26.47, 3.87, 0.52, 23.57, 0.14)
@@ -652,6 +914,11 @@ function supportHand(mats) {
   p.pad(leather, -4.36, -0.57, -5.07, 1.13, 1.13, 1.24, 0.2)
   p.box(seams, -4.46, 0.34, -4.54, 1.61, 0.38, 1.96, 0.17, 0.12)
   p.box(trim, -5.61, -0.58, -0.38, 0.67, 0.91, 2.66, 0.25, 0.24)
+  for (let i = 0; i < 9; i++) {
+    const z = i * 0.51 - 2.7
+    p.box(trim, -5.11, 0.27 - z * 0.27, z, 0.24, 0.12, 0.31, 0.044, 0.24)
+    p.box(trim, -6.48, -3.14 - z * 0.12, z, 0.18, 0.16, 0.28, 0.04, 0.1)
+  }
   p.box(seams, -5.68, -3.38, -0.11, 1.05, 3.51, 5.93, 0.44, 0.12, 0.02, -0.26)
   for (let i = 0; i < 4; i++)
     p.box(fabric, -6.18, -3.32, -2 + i * 1.3, 0.46, 2.52, 0.88, 0.2, 0.1, 0.02, -0.29)
@@ -667,7 +934,7 @@ function supportHand(mats) {
   band(rubber, 7.1, 10.6, 4.47, 4.81)
   for (let i = 0; i < 3; i++) band(seams, 7.26 + i, 7.59 + i, 4.61 + i * 0.12, 4.66 + i * 0.12)
   band(seams, 11.43, 15.61, 5.18, 5.62)
-  band(red, 11.59, 12.41, 5.32, 5.49)
+  band(0x454738, 11.59, 12.41, 5.32, 5.49)
   band(rubber, 12.46, 12.72, 5.51, 5.57)
   band(fabric, 12.77, 14.96, 5.62, 5.46)
   band(0x2d3742, 14.78, 36, 5.92, 7.44)
@@ -727,7 +994,7 @@ function triggerHand(group, mats, pistol) {
   for (let i = 0; i < 3; i++) p.box(trim, -4.57, -5.22, z + 0.23 + 0.59 * i, 0.16, 1.33, 0.24, 0.055, 0.11)
   p.join(c, [2.11, -9.94, z + 1.96], [6.58, -13.58, z + 8], 3.48, 4.26)
   p.join(black, [5.17, -12.69, z + 6.46], [7.12, -14.23, z + 9.42], 4.33, 4.51)
-  p.join(red, [6.71, -13.92, z + 8.81], [7.38, -14.52, z + 9.94], 4.53, 4.71)
+  p.join(0x454738, [6.71, -13.92, z + 8.81], [7.38, -14.52, z + 9.94], 4.53, 4.71)
   p.join(trim, [7.34, -14.52, z + 9.94], [22.29, -22.33, z + 28.54], 5.16, 7.65)
   p.build(group)
 }
@@ -791,12 +1058,12 @@ function gun(name, mats) {
   const slide = pistol ? sidearm(group, mats) : longGun(group, mats, shotgun)
   const mount = pistol ? slide : group
   const sight = optics(mount, mats, pistol, shotgun)
-  const display = ammoDisplay(mount, mats, pistol)
+  const display = pistol || shotgun ? ammoDisplay(mount, mats, pistol) : null
   const mag = magazine(group, mats, pistol, shotgun)
   triggerHand(group, mats, pistol)
   const muzzle = pistol ? -21.2 : shotgun ? -58.6 : -51.3
   const capacity = pistol ? 15 : shotgun ? 8 : 30
-  display(capacity, capacity)
+  display?.(capacity, capacity)
   group.visible = false
   return { group, slide, pistol, shotgun, sight, display, mag, muzzle, capacity }
 }
@@ -823,12 +1090,15 @@ export class Arms {
     this.camera = new T.PerspectiveCamera(48, 16 / 9, 0.5, 200)
     const grain = grainTexture()
     this.harbor = { value: false }
+    this.rose = { value: false, film: roseFilm() }
     this.lens = coatedGlass(grain, this.harbor)
+    this.scopeLens = coatedGlass(grain, this.harbor, true)
     const mats = {
       metal: finish(grain, false, this.harbor),
       cloth: finish(grain, true, this.harbor),
       light: new T.MeshBasicMaterial({ vertexColors: true }),
       lens: this.lens,
+      scopeLens: this.scopeLens,
     }
     this.scene.add(new T.HemisphereLight(0xc5deff, 0xa98b86, 1.71))
     const sun = (color, intensity, x, y, z) => {
@@ -842,8 +1112,9 @@ export class Arms {
     this.rig = new T.Group()
     this.scene.add(this.rig)
     this.weapons = {}
+    const rifle = { ...mats, metal: finish(grain, false, this.harbor, this.rose) }
     for (const name of ['rifle', 'pistol', 'shotgun']) {
-      const model = gun(name, mats)
+      const model = gun(name, name === 'rifle' ? rifle : mats)
       this.rig.add(model.group)
       this.weapons[name] = model
     }
@@ -890,6 +1161,35 @@ export class Arms {
     this.sinceShot = 10
     this.kickSide = 1
     this.aspect = 16 / 9
+  }
+
+  setFinish(name) {
+    this.rose.value = name === 'rose'
+  }
+
+  inspect(t, portrait) {
+    const show = ease(t, 0, 0.23) * (1 - ease(t, 0.81, 1))
+    const turn = ease(t, 0.18, 0.54) * (1 - ease(t, 0.74, 0.94))
+    const roll = sin(t * TAU)
+    const pistol = this.current.pistol
+    const { position: p, rotation: r } = this.rig
+    // Lift, roll toward the light, then turn the marked side toward the eye.
+    p.x = mix(p.x, (pistol ? 4 : 7) + 2.4 * turn, show)
+    p.y = mix(p.y, -5.7 + 4.1 * turn + 0.46 * roll, show)
+    p.z = mix(p.z, (pistol ? -33 : -45) + turn * 6 - portrait * 13, show)
+    r.set(
+      mix(r.x, 0.38 - 0.31 * turn + roll * 0.066, show),
+      mix(r.y, 0.26 + 1.12 * turn + 0.073 * roll, show),
+      mix(r.z, -0.83 + 0.75 * turn + 0.14 * roll, show)
+    )
+    // Slide the support palm inboard as the elbow folds to stay below the
+    // frame. Keep the muzzle-side thumb on the handguard throughout the lift.
+    if (!pistol) {
+      this.hand.position.z += 8.6 * turn
+      this.hand.position.x -= 1.1 * turn
+      this.hand.position.y += 0.44 * turn
+      this.hand.rotation.set(0.16 * turn, -1.14 * turn, 0.39 * show, 'YXZ')
+    }
   }
 
   reset() {
@@ -944,6 +1244,7 @@ export class Arms {
       reload = 0,
       melee = 0,
       swap = 0,
+      inspect = 0,
       ammo = 0,
       time = 0,
       dx = 0,
@@ -958,16 +1259,18 @@ export class Arms {
     }
     const { group, pistol, shotgun, sight, slide, mag, muzzle, capacity } = gun
     group.visible = true
-    gun.display(ammo, capacity)
+    gun.display?.(ammo, capacity)
     const shot = this.sinceShot
     this.sinceShot += dt
     const pose = ease(reload, 0, 0.23) * (1 - ease(reload, 0.73, 1))
     const remove = ease(reload, 0.23, 0.47) * (1 - ease(reload, 0.5, 0.75))
     const grab = ease(reload, 0.04, 0.21) * (1 - ease(reload, 0.76, 0.98))
     const jab = ease(melee, 0, 0.39) * (1 - ease(melee, 0.39, 1))
-    const aim = ads * (1 - pose) * (1 - jab)
+    const scoped = weapon === 'rifle'
+    const aim = (scoped ? ease(ads, 0, 0.93) : ads) * (1 - pose) * (1 - jab)
     this.harbor.value = state.harbor
     this.lens.uniforms.aim.value = aim
+    this.scopeLens.uniforms.aim.value = aim
     const free = 1 - aim
     const drift = free * (1 - pose) * (1 - swap)
     const narrow = clamp(this.aspect / 1.53, 0.32, 1)
@@ -995,10 +1298,11 @@ export class Arms {
     const breathe = drift * sin(time * 2.26) * 0.12
     const swaySide = this.kickSide * recoil
     const seat = sin(PI * clamp((reload - 0.67) / 0.16, 0, 1))
-    const x = ((pistol ? 9.3 : 12.41) * narrow + 1.84 * portrait) * free
-    const y = -((pistol ? 9.15 : 12.84) + 4.67 * portrait) * free - sight * aim
+    const x = ((pistol ? 9.3 : scoped ? 13.62 : 12.41) * narrow + 1.84 * portrait) * free
+    const y = -((pistol ? 9.15 : scoped ? 14.33 : 12.84) + 4.67 * portrait) * free - sight * aim
     // Pull the rear of the gun inside the narrower view, above the touch HUD.
-    const z = mix(pistol ? -42 : -37.72, pistol ? -28 : -30, aim) - portrait * (3.4 + 7.8 * free)
+    const z =
+      mix(pistol ? -42 : scoped ? -40 : -37.72, pistol ? -28 : -30, aim) - portrait * (3.4 + 7.8 * free)
     this.rig.position.set(
       mix(x, 5 * narrow, pose) +
         sway +
@@ -1046,7 +1350,19 @@ export class Arms {
         jab * 0.75,
       'YXZ'
     )
-    this.dot.visible = aim > 0.59
+    if (scoped) {
+      // Match the projected objective to the secondary view on any aspect
+      // ratio. Recoil in this pose moves the world camera, not the eye box.
+      const tan = Math.tan((this.camera.fov * PI) / 360)
+      const distance = aperture / (0.47 * tan * Math.min(this.aspect, 1))
+      const lock = ease(aim, 0.37, 1)
+      this.rig.position.x *= 1 - lock
+      this.rig.position.y = mix(this.rig.position.y, -sight, lock)
+      this.rig.position.z = mix(this.rig.position.z, -distance - objectiveZ, lock)
+      const r = this.rig.rotation
+      r.set(r.x * (1 - lock), r.y * (1 - lock), r.z * (1 - lock))
+    }
+    this.dot.visible = !scoped && aim > 0.59
     this.dot.material.opacity = ease(aim, 0.59, 0.78)
     const drop = remove * (pistol ? 16 : 21)
     mag.position.set(-remove * 1.59, (pistol ? -5.45 : -3.71) - drop, (pistol ? 2.53 : -7.38) + remove * 2.33)
@@ -1060,6 +1376,7 @@ export class Arms {
       mix(pistol ? 1.52 : shotgun ? -31.53 + 6.94 * pump : -28.92, mag.position.z, grab)
     )
     this.hand.rotation.set(grab * remove * 0.15, grab * remove * 0.44, -0.37 * grab - 0.24 * remove)
+    if (inspect > 0) this.inspect(inspect, portrait)
     this.hand.secondHand.rotation.z = (-(20 + Math.floor(time)) * TAU) / 60
     if (this.ejectAt !== null && shot >= this.ejectAt) this.eject()
     const flash = 1 - ease(shot, 0.007, shotgun ? 0.082 : pistol ? 0.054 : 0.061)
