@@ -668,10 +668,15 @@ export class Game {
     this.swapping = 0.001
     this.switchTo = id
   }
+  get scoped() {
+    if (this.gun !== 'rifle') return false
+    if (this.opts.optic === 'reflex') return false
+    return this.opts.optic === 'scope' || this.opts.finish !== 'rose'
+  }
   move(dt) {
     const i = this.input,
       k = i.keys
-    const zoom = this.gun === 'rifle' ? 0.61 : 0.37
+    const zoom = this.scoped ? 0.61 : 0.37
     const speed = this.opts.sensitivity * 0.000022 * (1 - this.ads * zoom)
     this.yaw -= speed * i.dx
     this.pitch = clamp(this.pitch - speed * i.dy, -1.43, 1.43)
@@ -683,7 +688,7 @@ export class Game {
         (k.has('ShiftLeft') || k.has('ShiftRight') || i.forward > 0.84) &&
         !(i.fire || i.aim || this.reload || this.melee)
     const aim = i.aim && !(this.reload || this.swapping || this.melee || this.throwTime)
-    this.ads = mix(this.ads, aim ? 1 : 0, aim ? 13 : 20, dt)
+    this.ads = mix(this.ads, aim ? 1 : 0, aim ? (this.scoped ? 13 : 18) : 20, dt)
     this.sprint = mix(this.sprint, run ? 1 : 0, 10, dt)
     this.walk = mix(this.walk, min(1, len), 11, dt)
     const step = (dt * (run ? 6.55 : aim ? 2.31 : 4.15) * (this.perks.has('stride') ? 1.18 : 1)) / max(1, len)
@@ -739,7 +744,7 @@ export class Game {
           this.recoil.side * 0.8),
       'YXZ'
     )
-    const focus = this.gun === 'rifle' ? 14 : 22
+    const focus = this.scoped ? 14 : 22
     c.fov = this.opts.angle + this.sprint * 6 - this.ads * focus + shake * this.recoil.lift * 22
     c.updateProjectionMatrix()
     c.updateMatrixWorld()
@@ -1247,6 +1252,7 @@ export class Game {
     this.arms.setFinish(this.opts.finish)
     this.arms.update(dt, {
       weapon: this.gun,
+      scoped: this.scoped,
       inspect: this.inspect,
       harbor: this.arena === 'harbor',
       shake: this.opts.shake,
@@ -1278,7 +1284,7 @@ export class Game {
         this.tracer = null
       }
     }
-    const scope = this.gun === 'rifle' ? T.MathUtils.smoothstep(this.ads, 0.88, 0.98) : 0
+    const scope = this.scoped ? T.MathUtils.smoothstep(this.ads, 0.88, 0.98) : 0
     this.optics.render(this.renderer, this.scene, this.camera, this.world, scope)
     this.arms.render(this.renderer)
   }

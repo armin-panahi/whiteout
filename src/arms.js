@@ -441,11 +441,10 @@ function hybridOptic(group, mats) {
   const glass = new T.Mesh(new T.CircleGeometry(3.66, 80), mats.scopeLens)
   glass.position.z = 3.17
   optic.add(mask, glass)
-  return height
+  return { height, optic }
 }
 
 function optics(group, mats, pistol, shotgun) {
-  if (!pistol && !shotgun) return hybridOptic(group, mats)
   const p = new Part(mats.metal),
     light = new Part(mats.light)
   const height = pistol ? 4.42 : 7.72
@@ -479,13 +478,13 @@ function optics(group, mats, pistol, shotgun) {
     p.add(g, color, 0, 0, z)
   }
   hood(black, 4.36, 3.54, 1.52, 0.62, 3.9, -1.8)
-  hood(steel, 4.46, 3.65, 1.58, 0.44, 2.52, -1.75)
+  hood(pistol || shotgun ? steel : graphite, 4.46, 3.65, 1.58, 0.44, 2.52, -1.75)
   hood(grey, 4.36, 3.54, 1.51, 0.19, 0.16, 2.14)
   hood(rubber, 4.41, 3.59, 1.55, 0.46, 0.24, 1.73)
   hood(black, 4.15, 3.41, 1.41, 0.4, 0.08, 2.22)
   // Retaining lip with a contrast index at the centre of the hood.
   hood(shotgun ? 0x826440 : 0x667380, 4.19, 3.44, 1.4, 0.063, 0.09, 2.34)
-  const accent = shotgun ? amber : red
+  const accent = shotgun ? amber : pistol ? red : brass
   for (let i = -3; i <= 3; i++) {
     p.box(i === 0 ? accent : silver, i * 0.47, 3.214, 2.38, 0.059, i === 0 ? 0.261 : 0.122, 0.048, 0)
   }
@@ -529,12 +528,20 @@ function optics(group, mats, pistol, shotgun) {
   }
   p.box(black, 0, 4.05, 0, 1.4, 0.05, 0.22, 0.02)
   for (let i = 0; i < 5; i++) p.box(black, -4.605, -2.73, 1.81 - i * 0.42, 0.14, 1.05, 0.18, 0.025)
+  if (!pistol && !shotgun) {
+    // Blue-coated rear electronics and brass quick release on the short rail.
+    p.box(graphite, 0, -4.1, 2.6, 6.35, 2.76, 2.73, 0.32)
+    p.box(black, 0, -4.1, 4, 5.79, 2.35, 0.19, 0.16)
+    p.box(0x285485, 0, -4.1, 4.13, 5.48, 2.08, 0.14, 0.12)
+    p.cyl(brass, -3.4, -4.28, 1.5, 0.77, 1.36, 'x', 16)
+    p.box(brass, -3.83, -4.29, -0.8, 0.44, 0.94, 4.42, 0.15)
+  }
   p.build(optic)
   light.build(optic)
   const lens = new T.Mesh(new T.ShapeGeometry(new T.Shape(profile(ring(3.82, 3.01, 1.25)))), mats.lens)
   lens.position.z = 0.68
   optic.add(lens)
-  return height
+  return { height, optic }
 }
 
 function ammoDisplay(parent, mats, pistol) {
@@ -1058,6 +1065,7 @@ function gun(name, mats) {
   const slide = pistol ? sidearm(group, mats) : longGun(group, mats, shotgun)
   const mount = pistol ? slide : group
   const sight = optics(mount, mats, pistol, shotgun)
+  const scope = name === 'rifle' ? hybridOptic(mount, mats) : null
   const display = pistol || shotgun ? ammoDisplay(mount, mats, pistol) : null
   const mag = magazine(group, mats, pistol, shotgun)
   triggerHand(group, mats, pistol)
@@ -1065,7 +1073,7 @@ function gun(name, mats) {
   const capacity = pistol ? 15 : shotgun ? 8 : 30
   display?.(capacity, capacity)
   group.visible = false
-  return { group, slide, pistol, shotgun, sight, display, mag, muzzle, capacity }
+  return { group, slide, pistol, shotgun, sight, scope, display, mag, muzzle, capacity }
 }
 
 function casing(parent, mats, shotgun) {
@@ -1257,7 +1265,13 @@ export class Arms {
       this.ejectAt = null
       this.sinceShot = 10
     }
-    const { group, pistol, shotgun, sight, slide, mag, muzzle, capacity } = gun
+    const { group, pistol, shotgun, slide, mag, muzzle, capacity } = gun
+    const scoped = weapon === 'rifle' && state.scoped !== false
+    const sight = scoped ? gun.scope.height : gun.sight.height
+    if (gun.scope) {
+      gun.scope.optic.visible = scoped
+      gun.sight.optic.visible = !scoped
+    }
     group.visible = true
     gun.display?.(ammo, capacity)
     const shot = this.sinceShot
@@ -1266,7 +1280,6 @@ export class Arms {
     const remove = ease(reload, 0.23, 0.47) * (1 - ease(reload, 0.5, 0.75))
     const grab = ease(reload, 0.04, 0.21) * (1 - ease(reload, 0.76, 0.98))
     const jab = ease(melee, 0, 0.39) * (1 - ease(melee, 0.39, 1))
-    const scoped = weapon === 'rifle'
     const aim = (scoped ? ease(ads, 0, 0.93) : ads) * (1 - pose) * (1 - jab)
     this.harbor.value = state.harbor
     this.lens.uniforms.aim.value = aim

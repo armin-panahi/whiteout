@@ -44,6 +44,8 @@ try {
   await page.click('#back')
   await page.click('#front [data-panel=settings]')
   await page.selectOption('#finish', 'rose')
+  await page.selectOption('#optic', 'scope')
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('whiteout-v1')).optic), 'scope')
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('whiteout-v1')).finish), 'rose')
   await page.selectOption('#quality', '0')
   await page.click('#back')
@@ -76,6 +78,9 @@ try {
   await page.keyboard.press('p')
   await page.click('#pause .quit')
   await page.waitForSelector('#front:visible')
+  await page.click('#front [data-panel=settings]')
+  await page.selectOption('#optic', 'reflex')
+  await page.click('#back')
   // A checkpoint from the harbor must not replace the alpine run.
   await page.evaluate(saved => {
     localStorage.setItem('whiteout-run-v1-harbor', JSON.stringify(saved))

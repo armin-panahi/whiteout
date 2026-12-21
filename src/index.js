@@ -22,6 +22,7 @@ const opts = {
   gain: 70,
   angle: 71,
   finish: 'graphite',
+  optic: 'auto',
   shake: true,
   muted: false,
   best: 0,
@@ -123,10 +124,12 @@ document.addEventListener('fullscreenchange', () =>
     ? choose('full', 'shrink', 'خروج از تمام‌صفحه')
     : choose('full', 'expand', 'تمام‌صفحه')
 )
-$('finish').value = opts.finish
-$('finish').onchange = () => {
-  opts.finish = $('finish').value
-  save()
+for (const id of ['finish', 'optic']) {
+  $(id).value = opts[id]
+  $(id).onchange = () => {
+    opts[id] = $(id).value
+    save()
+  }
 }
 for (const id of ['sensitivity', 'quality', 'gain', 'angle', 'shake']) {
   const prop = id === 'shake' ? 'checked' : 'value'
