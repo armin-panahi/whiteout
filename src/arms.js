@@ -1,3 +1,4 @@
+import { guns } from './arsenal.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -636,7 +637,7 @@ function stencil(parent, name, x, y, z, width, materialColor = black) {
     }
   } else {
     ctx.font = '900 159px Arial'
-    ctx.fillText(name, 256, 140)
+    ctx.fillText(name, 256, 140, 500)
   }
   const map = new T.CanvasTexture(canvas)
   map.anisotropy = 4
@@ -673,11 +674,12 @@ function magazine(parent, mats, pistol, shotgun) {
   return mesh
 }
 
-function longGun(group, mats, shotgun) {
+function longGun(group, mats, name) {
+  const shotgun = name === 'shotgun'
+  const paint = { shotgun: 0x645e51, rifle: graphite, smg: 0x9e3427, lmg: 0x636245, sniper: 0x85989d }[name]
   const p = new Part(mats.metal),
     led = new Part(mats.light)
-  const accent = shotgun ? amber : brass,
-    paint = shotgun ? 0x645e51 : graphite
+  const accent = shotgun ? amber : brass
   // Receiver and a recessed channel for the charging handle.
   p.box(rubber, 0, -0.52, -4.04, 5.86, 6.51, 21.22, 0.54)
   p.box(steel, 0, -1.89, 9.21, 5.5, 4.06, 7.23, 0.53)
@@ -744,13 +746,14 @@ function longGun(group, mats, shotgun) {
     p.cyl(grey, s * 2.23, 1.42, 7.77, 0.237, 0.16, 'z', 12)
     p.cyl(black, s * 2.23, 1.42, 7.87, 0.124, 0.09, 'z', 6)
   }
-  stencil(group, shotgun ? 'H-8' : 'K-30', -3.119, -1.99, -3.09, shotgun ? 5.62 : 6.35, ivory)
+  if (name === 'lmg') stencil(group, 'ATLAS 75', -3.12, -1.99, -0.1, 3.52, ivory)
+  else stencil(group, guns[name].name, -3.119, -1.99, -3.09, shotgun ? 5.62 : 6.35, ivory)
   // Grip, trigger, hand guard.
   p.box(rubber, 0, -8.89, 6.69, 3.91, 13.07, 5.02, 0.58, -0.26)
   p.box(steel, 0, -8.81, 0.87, 2.06, 0.74, 8.04, 0.26)
   p.box(steel, 0, -6.61, -2.38, 2.06, 5.01, 0.71, 0.24)
   p.box(black, 0, -5.91, 1.56, 0.83, 3.79, 0.64, 0.19, 0.29)
-  p.cyl(black, 0, -0.42, -27.5, 2.65, 26, 'z', 12)
+  if (name !== 'smg') p.cyl(black, 0, -0.42, -27.5, 2.65, 26, 'z', 12)
   // Muzzle shroud and rail; twin tubes and a sliding ribbed pump on the H-8.
   let slide
   if (shotgun) {
@@ -783,6 +786,17 @@ function longGun(group, mats, shotgun) {
     for (let i = 0; i < 5; i++) {
       p.box(steel, -4.81, -1.69, 1.81 + i * 1.69, 0.13, 1.69, 0.69, 0.08)
       p.box(amber, -4.88, -1.69, 1.81 + i * 1.69, 0.07, 0.29, 0.43, 0.031)
+    }
+  } else if (name === 'smg') {
+    // Compact vented barrel jacket, ribbed handguard and folding stock.
+    p.box(paint, 0, -0.2, -20, 5.5, 5.6, 11.5, 0.95)
+    rail(p, 2.79, -25.2, 10)
+    for (let i = 0; i < 8; i++) p.box(black, 0, -0.68, -16 - i * 1.25, 5.83, 5.1, 0.68, 0.3)
+    p.cyl(black, 0, 0.1, -29, 2.26, 7.2)
+    for (let i = 0; i < 4; i++) p.cyl(steel, 0, 0.1, -26 - i * 1.7, 2.4, 0.32)
+    for (const d of [-1, 1]) {
+      p.cyl(paint, d * 2.65, 0, 8.5, 0.51, 18)
+      p.cyl(silver, d * 2.65, 0, 3.6, 0.59, 2.21)
     }
   } else {
     // Recessed selector and indexed safety catch, just above the grip.
@@ -820,6 +834,36 @@ function longGun(group, mats, shotgun) {
     p.box(black, 0, 2.31, -38.21, 1.16, 2.57, 1.39, 0.18)
     led.box(cyan, 0, 3.12, -37.44, 0.41, 0.56, 0.11, 0.04)
   }
+  if (name === 'sniper') {
+    // Extended muzzle, folded bipod and a hooked cheek rest.
+    p.cyl(black, 0, 0.1, -54, 1.42, 15)
+    p.cyl(steel, 0, 0.1, -67, 2.56, 15, 'z', 28)
+    for (let i = 0; i < 9; i++) p.cyl(rubber, 0, 0.1, -61 - i * 1.4, 2.65, 0.74)
+    for (const d of [-1, 1]) {
+      p.join(black, [d * 3, -2, -36], [d * 4, -4.1, -55], 0.8)
+      p.cyl(paint, d * 4, -4.1, -55, 1.18, 2.5)
+    }
+    p.box(paint, 0, 0, 15.5, 5.84, 3.65, 12, 0.67)
+    p.box(rubber, 0, 1.6, 15.5, 5.94, 1.9, 12.2, 0.7)
+    p.join(silver, [3, 0, 3], [6, -1, 5], 0.42)
+    p.pad(black, 6, -1, 5, 1.3, 1.3, 1.3)
+  }
+  if (name === 'lmg') {
+    // A linked belt curls over the left side of the receiver.
+    p.box(paint, 0, 0, -7, 9.3, 5.3, 11, 0.56)
+    for (let i = 0; i < 6; i++) {
+      const a = i * 0.39
+      const x = -4 - 5 * sin(a),
+        y = -3.6 + 5 * cos(a)
+      p.cyl(brass, x, y, -6, 0.83, 7.2)
+      p.cyl(0xd08a53, x, y, -10.6, 0.7, 2, 'z', 16, 0.15)
+      p.cyl(steel, x, y, -6, 0.99, 2.8)
+      p.cyl(black, x, y, -2.34, 0.5, 0.1)
+    }
+    p.box(paint, 0, 0.58, 10.44, 6.2, 2.5, 9, 0.33)
+    for (let i = 0; i < 6; i++) p.box(rubber, 0, 1.85, 7.6 + i * 1.06, 5.2, 0.34, 0.68)
+    p.cyl(black, 0, 0.1, -51, 2.44, 11)
+  }
   p.build(group)
   led.build(group)
   return slide
@@ -833,20 +877,13 @@ function sidearm(group, mats) {
   p.box(steel, 0, -5.48, -4.48, 1.99, 4.42, 0.61, 0.21)
   p.box(black, 0, -5.45, -1.16, 0.71, 2.26, 0.55, 0.09, 0.38)
   p.cyl(black, 0, 0.11, -9.6, 1.32, 12.36)
-  p.cyl(red, 0, 0.11, -15.86, 1.41, 0.58)
-  p.cyl(steel, 0, 0.11, -18.52, 1.94, 5.01, 'z', 12)
-  for (let i = 0; i < 4; i++) p.cyl(black, 0, 0.11, -17.35 - i * 1.04, 2.01, 0.34, 'z', 12)
-  p.box(black, 0, -3.03, -10.26, 4.11, 2.86, 6.19, 0.32)
-  p.box(rubber, 0, -2.58, -10.21, 4.22, 1.45, 5.39, 0.26)
-  p.cyl(black, 0, -3.09, -14.24, 1.32, 2.1)
-  p.cyl(grey, 0, -3.09, -14.92, 1.45, 0.51)
   p.build(group)
   const slide = new Part(mats.metal)
   slide.box(steel, 0, 0.11, -3.96, 4.12, 3.59, 21.22, 0.53)
-  slide.box(ivory, 0, 0.02, -4.46, 4.23, 3.37, 18.99, 0.49)
+  slide.box(0x545862, 0, 0.02, -4.46, 4.23, 3.37, 18.99, 0.49)
   slide.box(rubber, 0, 1.52, -3.86, 3.65, 0.83, 19.65, 0.26)
   slide.box(black, 0, 1.88, -13.91, 0.73, 0.76, 0.96, 0.16)
-  slide.box(red, 0, 2.02, -13.38, 0.34, 0.45, 0.16, 0.07)
+  slide.box(0xff7043, 0, 2.19, -13.38, 0.36, 0.54, 0.16, 0.07)
   for (let i = 0; i < 6; i++) {
     slide.box(black, -2.13, 0, 4.29 - i * 0.71, 0.11, 2.5, 0.32, 0.045, -0.36)
     if (i < 4) slide.box(rubber, -2.13, 0, -12.6 + i * 0.88, 0.11, 2.13, 0.42, 0.045, -0.36)
@@ -857,8 +894,9 @@ function sidearm(group, mats) {
   for (let i = 0; i < 4; i++) slide.box(black, 0, 1.95, -7.71 - i * 1.28, 1.64, 0.15, 0.55, 0.069)
   for (const z of [-8.51, -2.62]) hexBolt(slide, -2.14, -0.96, z, 0.24)
   for (let i = 0; i < 3; i++) slide.box(red, -2.14, -0.83, -13.21 + i * 0.51, 0.17, 0.93, 0.22, 0.046, -0.32)
+  rearNotch(slide, 6.1, 2.45)
   const mesh = slide.build(group)
-  stencil(mesh, 'P15', -2.13, 0.15, -5.72, 5.03)
+  stencil(mesh, 'P15', -2.13, 0.15, -5.72, 4.1, silver)
   return mesh
 }
 
@@ -1058,22 +1096,181 @@ function radial(kind) {
   return texture
 }
 
-function gun(name, mats) {
+function rearNotch(p, z, height) {
+  p.box(black, 0, height - 0.67, z, 3.3, 0.71, 1.15, 0.12)
+  for (const d of [-1, 1]) {
+    p.box(black, d * 1.06, height - 0.28, z, 1.17, 0.75, 1.16, 0.09)
+    p.cyl(ivory, d * 0.86, height - 0.22, z + 0.59, 0.14, 0.07)
+  }
+}
+
+function specialSidearm(group, mats, energy) {
+  const p = new Part(mats.metal)
+  p.box(black, 0, -8, 3, 4.2, 12, 5, 0.53, -0.18)
+  p.box(steel, 0, -6.98, -1, 2, 0.65, 6, 0.23)
+  p.box(steel, 0, -5.3, -4, 2, 3.72, 0.67, 0.19)
+  p.box(black, 0, -5.2, -1.2, 0.62, 2.31, 0.65, 0.08, 0.34)
+  if (energy) {
+    const glow = new Part(mats.light)
+    p.box(steel, 0, -0.21, -3, 5.5, 6.25, 18, 0.92)
+    p.cyl(black, 0, 0, -17, 3.17, 13, 'z', 24)
+    for (let i = 0; i < 5; i++) {
+      const z = -12.5 - i * 2.36
+      p.cyl(0x27657b, 0, 0, z, 3.58, 1, 'z', 24)
+      glow.cyl(cyan, 0, 0, z - 0.77, 3.45, 0.35, 'z', 24)
+    }
+    for (const d of [-1, 1]) {
+      p.box(ivory, d * 2.57, -0.3, -5, 1.27, 5.76, 16, 0.41)
+      p.box(black, d * 3.21, 0.17, -6, 0.24, 1.15, 10, 0.07)
+      glow.box(cyan, d * 3.38, 0.17, -6, 0.12, 0.49, 9.1)
+      glow.box(cyan, d * 2.61, -0.2, 3.11, 0.65, 3.24, 0.22)
+    }
+    glow.build(group)
+    stencil(group, 'AURORA', -3.24, -1.8, -5, 5.55)
+  } else {
+    p.box(0x74432a, 0, -8.39, 3.25, 4.53, 10.66, 4.89, 0.7, -0.16)
+    p.box(steel, 0, -0.3, 3.48, 4.94, 6.28, 5.14, 0.53)
+    p.box(silver, 0, 2.5, -6.9, 3.78, 1.23, 22.53, 0.23)
+    p.box(steel, 0, -0.31, -6.3, 4.63, 5.27, 1.87, 0.22)
+    p.box(grey, 0, -0.06, -13.28, 4, 4.75, 13.6, 0.6)
+    p.cyl(silver, 0, 1, -14.96, 2.27, 13.9, 'z', 12)
+    p.cyl(black, 0, -1.51, -14.17, 1.16, 11)
+    for (let i = 0; i < 5; i++) p.box(black, 0, 3.17, -10 - i * 1.63, 2.92, 0.35, 0.94, 0.11)
+    p.box(black, 0, 3.4, -19, 0.48, 0.95, 2)
+    p.box(amber, 0, 3.63, -17.95, 0.24, 0.32, 0.11)
+    rearNotch(p, 4.43, 3.97)
+    p.box(steel, 0, 1.05, 6.24, 1.16, 3.6, 1.11, 0.23, 0.57)
+    const wheel = new Part(mats.metal)
+    wheel.cyl(0x69696a, 0, 0, 0, 3.65, 7.91, 'z', 36)
+    for (let i = 0; i < 6; i++) {
+      const a = (i * PI) / 3,
+        x = sin(a),
+        y = cos(a)
+      wheel.cyl(brass, x * 2.33, y * 2.33, 3.95, 0.87, 0.19)
+      wheel.cyl(black, x * 2.33, y * 2.33, 4.06, 0.34, 0.07)
+      wheel.cyl(steel, x * 3.36, y * 3.36, -0.82, 0.45, 5.4)
+    }
+    group.wheel = wheel.build(group)
+    stencil(group, 'IRON SIX', -2.04, -0.65, -13.48, 6.4, ivory)
+  }
+  p.build(group)
+}
+
+function drum(group, mats) {
+  const p = new Part(mats.metal)
+  p.box(black, 0, -2, 0, 5.11, 6.26, 7.33)
+  p.cyl(0x50533b, 0, -11, 0, 8.9, 10, 'z', 36)
+  for (const d of [-1, 1]) {
+    p.cyl(rubber, 0, -11, d * 4.7, 9.15, 1.29, 'z', 36)
+    p.cyl(steel, 0, -11, d * 5.3, 7.5, 0.49, 'z', 36)
+    p.cyl(brass, 0, -11, d * 5.8, 1.8, 0.89, 'z', 12)
+  }
+  for (let i = 0; i < 20; i++) {
+    const a = (i * PI) / 10
+    p.cyl(black, 8.94 * sin(a), -11 + 8.94 * cos(a), 0, 0.35, 8.42)
+  }
+  return p.build(group)
+}
+
+// A dedicated glove rig follows the knife so the supporting hand never
+// holds a firearm and the knife simultaneously.
+function blade(mats) {
   const group = new T.Group(),
-    pistol = name === 'pistol',
+    p = new Part(mats.metal),
+    glove = new Part(mats.cloth)
+  const panel = (points, color, depth) => {
+    const shape = new T.Shape(points.map(([x, y]) => new T.Vector2(x, y)))
+    p.add(new T.ExtrudeGeometry(shape, { depth, bevelEnabled: false }), color, 0, 0, -depth / 2)
+  }
+  panel(
+    [
+      [-2, 0],
+      [2, 0],
+      [2, 14],
+      [0.55, 19],
+      [-2, 24],
+    ],
+    silver,
+    0.4
+  )
+  panel(
+    [
+      [-2, 0],
+      [1.15, 0],
+      [1.15, 14],
+      [-2, 24],
+    ],
+    grey,
+    0.72
+  )
+  panel(
+    [
+      [-1.61, 2],
+      [-0.39, 2],
+      [-0.4, 14],
+      [-1.61, 17],
+    ],
+    steel,
+    0.76
+  )
+  for (let i = 0; i < 8; i++) p.box(black, -1.95, 1 + i * 0.64, 0, 0.43, 0.27, 0.82, 0.03, 0, 0, -0.35)
+  p.box(steel, 0, 0, 0, 7.65, 0.88, 2.46, 0.17)
+  p.cyl(rubber, 0, -6, 0, 1.73, 12, 'y')
+  p.cyl(brass, 0, -0.91, 0, 1.9, 0.41, 'y')
+  p.cyl(steel, 0, -12, 0, 1.96, 0.83, 'y')
+  p.build(group)
+  glove.pad(black, 2, -6, -1, 3.51, 4.64, 3.84)
+  for (let i = 0; i < 4; i++) {
+    const y = -2.85 - i * 2.14
+    glove.pad(rubber, -1.25, y, -0.71, 1.9, 1.13, 2.32)
+    glove.pad(0x373b43, 0.4, y, 1.84, 2.54, 1.1, 1.49)
+    glove.box(black, 0.36, y, 3.19, 2.76, 0.77, 0.3, 0.13)
+  }
+  glove.join(steel, [3.13, -6, 1.83], [-0.38, -2.85, 3.48], 1.48, 1.25)
+  glove.pad(rubber, -0.48, -2.75, 3.48, 1.37, 1.27, 1.27)
+  glove.join(black, [3, -6, -0.61], [6, -11, 3], 3.5, 4.36)
+  glove.join(0x38402f, [5.9, -10.8, 3], [8, -13, 4.44], 4.67, 5.18)
+  glove.join(steel, [8, -13, 4.44], [16, -35, 21], 5.3, 7.45)
+  glove.build(group)
+  group.visible = false
+  return group
+}
+
+function gunModel(name, mats) {
+  const group = new T.Group(),
+    pistol = ['pistol', 'plasma', 'revolver'].includes(name),
     shotgun = name === 'shotgun'
-  const slide = pistol ? sidearm(group, mats) : longGun(group, mats, shotgun)
-  const mount = pistol ? slide : group
-  const sight = optics(mount, mats, pistol, shotgun)
-  const scope = name === 'rifle' ? hybridOptic(mount, mats) : null
-  const display = pistol || shotgun ? ammoDisplay(mount, mats, pistol) : null
-  const mag = magazine(group, mats, pistol, shotgun)
+  let slide
+  if (!pistol) slide = longGun(group, mats, name)
+  else if (name === 'pistol') slide = sidearm(group, mats)
+  else specialSidearm(group, mats, name === 'plasma')
+  const iron = name === 'pistol' || name === 'revolver'
+  const sight = iron
+    ? { height: name === 'pistol' ? 2.48 : 3.97 }
+    : name === 'sniper'
+      ? null
+      : optics(group, mats, pistol, shotgun)
+  const scope = name === 'rifle' || name === 'sniper' ? hybridOptic(group, mats) : null
+  const display = name === 'plasma' || shotgun ? ammoDisplay(group, mats, pistol) : null
+  const mag =
+    name === 'revolver' ? null : name === 'lmg' ? drum(group, mats) : magazine(group, mats, pistol, shotgun)
+  if (name === 'smg') mag.scale.set(0.82, 1.3, 0.7)
+  if (name === 'sniper') mag.scale.y = 0.58
   triggerHand(group, mats, pistol)
-  const muzzle = pistol ? -21.2 : shotgun ? -58.6 : -51.3
-  const capacity = pistol ? 15 : shotgun ? 8 : 30
+  const muzzle = {
+    pistol: -15.8,
+    shotgun: -58.6,
+    rifle: -51.3,
+    revolver: -22,
+    plasma: -23.5,
+    sniper: -74.5,
+    lmg: -56.5,
+    smg: -32.6,
+  }[name]
+  const capacity = guns[name].mag
   display?.(capacity, capacity)
   group.visible = false
-  return { group, slide, pistol, shotgun, sight, scope, display, mag, muzzle, capacity }
+  return { name, group, slide, pistol, shotgun, sight, scope, display, mag, muzzle, capacity }
 }
 
 function casing(parent, mats, shotgun) {
@@ -1120,9 +1317,12 @@ export class Arms {
     this.rig = new T.Group()
     this.scene.add(this.rig)
     this.weapons = {}
+    this.materials = mats
+    this.knife = blade(mats)
+    this.scene.add(this.knife)
     const rifle = { ...mats, metal: finish(grain, false, this.harbor, this.rose) }
     for (const name of ['rifle', 'pistol', 'shotgun']) {
-      const model = gun(name, name === 'rifle' ? rifle : mats)
+      const model = gunModel(name, name === 'rifle' ? rifle : mats)
       this.rig.add(model.group)
       this.weapons[name] = model
     }
@@ -1218,6 +1418,8 @@ export class Arms {
     this.flash.material.rotation = Math.random() * TAU
     this.flashSize = 28 + 17 * Math.random()
     this.ejectAt = this.current.shotgun ? 0.23 : this.current.pistol ? 0.027 : 0.018
+    if (this.current.name === 'plasma' || this.current.name === 'revolver') this.ejectAt = null
+    if (this.current.name === 'sniper') this.ejectAt = 0.26
     const cloud = this.puffs.shift()
     this.puffs.push(cloud)
     cloud.age = 0
@@ -1258,7 +1460,12 @@ export class Arms {
       dx = 0,
       dy = 0,
     } = state
-    const gun = this.weapons[weapon] || this.weapons.rifle
+    if (!this.weapons[weapon]) {
+      const model = gunModel(weapon, this.materials)
+      this.weapons[weapon] = model
+      this.rig.add(model.group)
+    }
+    const gun = this.weapons[weapon]
     if (gun !== this.current) {
       this.current.group.visible = false
       this.current = gun
@@ -1266,11 +1473,11 @@ export class Arms {
       this.sinceShot = 10
     }
     const { group, pistol, shotgun, slide, mag, muzzle, capacity } = gun
-    const scoped = weapon === 'rifle' && state.scoped !== false
+    const scoped = weapon === 'sniper' || (weapon === 'rifle' && state.scoped !== false)
     const sight = scoped ? gun.scope.height : gun.sight.height
     if (gun.scope) {
       gun.scope.optic.visible = scoped
-      gun.sight.optic.visible = !scoped
+      if (gun.sight) gun.sight.optic.visible = !scoped
     }
     group.visible = true
     gun.display?.(ammo, capacity)
@@ -1299,14 +1506,15 @@ export class Arms {
     const run = sprint * drift
     // The pistol snaps back faster. The stock settles against the shoulder
     // before the shotgun pump moves and the spent shell is expelled.
-    const recoilTime = shot * (shotgun ? 14 : pistol ? 21 : 30)
+    const heavy = shotgun || weapon === 'sniper' || weapon === 'revolver'
+    const recoilTime = shot * (heavy ? 14 : pistol ? 21 : 30)
     const recoil =
-      (pistol ? 1.27 : shotgun ? 1.53 : 1) *
+      (heavy ? 1.53 : pistol ? 1.27 : weapon === 'smg' ? 0.78 : 1) *
       (0.32 * kick + 0.68 * Math.exp(-recoilTime) * (cos(2 * recoilTime) + 0.77 * sin(2 * recoilTime)))
     const pump = shotgun ? ease(shot, 0.12, 0.25) * (1 - ease(shot, 0.26, 0.45)) : 0
     if (group.carrier) {
       const stroke = ease(shot, 0, 0.025) * (1 - ease(shot, 0.028, 0.075))
-      group.carrier.position.z = shotgun ? 4.1 * pump : 4.48 * stroke
+      group.carrier.position.z = shotgun || weapon === 'sniper' ? 4.1 * pump : 4.48 * stroke
     }
     const breathe = drift * sin(time * 2.26) * 0.12
     const swaySide = this.kickSide * recoil
@@ -1322,8 +1530,8 @@ export class Arms {
         step * (0.68 + run * 0.72) +
         0.11 * drift * cos(time * 1.83) +
         swaySide * 0.51 -
-        run * 2.36 -
-        jab * 11.54,
+        run * 2.36 +
+        jab * 8,
       y +
         lift +
         up * (0.34 + run * 0.47) +
@@ -1331,8 +1539,8 @@ export class Arms {
         pose * (pistol ? 2.16 : 5.72) +
         seat * 0.83 -
         swap * 27 -
-        run * 2.33 +
-        jab * 7.84 +
+        run * 2.33 -
+        jab * 42 +
         recoil * 0.46,
       z + 1.38 * up + recoil * 2.39 - jab * 12 - run * 2.77 - pose * 1.67 + seat * 0.47
     )
@@ -1343,8 +1551,8 @@ export class Arms {
         up * 0.008 +
         pose * (0.184 + 0.04 * sin(reload * TAU)) -
         run * 0.147 -
-        swap * 0.69 +
-        jab * 0.48,
+        swap * 0.69 -
+        jab * 0.16,
       ((pistol ? 0.118 : 0.106) * narrow + 0.057 * portrait) * free +
         sway * 0.037 +
         swaySide * 0.031 +
@@ -1375,24 +1583,52 @@ export class Arms {
       const r = this.rig.rotation
       r.set(r.x * (1 - lock), r.y * (1 - lock), r.z * (1 - lock))
     }
-    this.dot.visible = !scoped && aim > 0.59
+    this.knife.visible = melee > 0
+    if (melee > 0) {
+      // Blade crosses the sight line at the same instant as the melee hit.
+      const sweep = ease(melee, 0.19, 0.73)
+      const lift = ease(melee, 0, 0.29) * (1 - ease(melee, 0.59, 0.98))
+      this.knife.position.set(mix(22, -16, sweep) * narrow, -46 + 39 * lift, -29 - jab * 12)
+      this.knife.rotation.set(-0.54 + 0.53 * sweep, -0.3, 0.09 + sweep * 1.55, 'YXZ')
+    }
+    this.dot.visible = !scoped && !group.wheel && weapon !== 'pistol' && aim > 0.59
     this.dot.material.opacity = ease(aim, 0.59, 0.78)
     const drop = remove * (pistol ? 16 : 21)
-    mag.position.set(-remove * 1.59, (pistol ? -5.45 : -3.71) - drop, (pistol ? 2.53 : -7.38) + remove * 2.33)
-    mag.rotation.set((pistol ? -0.18 : 0.07) + remove * 0.18, remove * 0.44, remove * -0.29)
+    if (group.wheel) {
+      const out = ease(reload, 0.15, 0.33) * (1 - ease(reload, 0.73, 0.89))
+      group.wheel.position.set(-6.9 * out, -0.75 - out, -1.43 + out * 1.4)
+      group.wheel.rotation.z = ((ammo - (1 - ease(shot, 0, 0.075))) * PI) / 3 + TAU * ease(reload, 0.34, 0.7)
+    } else {
+      mag.position.set(
+        -remove * 1.59,
+        (pistol ? -5.45 : -3.71) - drop,
+        (pistol ? 2.53 : -7.38) + remove * 2.33
+      )
+      mag.rotation.set((pistol ? -0.18 : 0.07) + remove * 0.18, remove * 0.44, remove * -0.29)
+    }
     if (slide)
       slide.position.z = pistol ? 2.36 * ease(shot, 0, 0.029) * (1 - ease(shot, 0.03, 0.095)) : 6.94 * pump
     this.hand.position.set(
       mix(pistol ? 1.48 : 0, -remove * 1.6, grab),
       mix(pistol ? -3.59 : shotgun ? -3.15 : 0, (pistol ? -11.61 : -9.75) - drop, grab) -
         sin(PI * grab) * 4.7,
-      mix(pistol ? 1.52 : shotgun ? -31.53 + 6.94 * pump : -28.92, mag.position.z, grab)
+      mix(
+        pistol ? 1.52 : shotgun ? -31.53 + 6.94 * pump : weapon === 'smg' ? -20.8 : -28.92,
+        mag ? mag.position.z : -1.43,
+        grab
+      )
     )
     this.hand.rotation.set(grab * remove * 0.15, grab * remove * 0.44, -0.37 * grab - 0.24 * remove)
+    if (group.wheel) {
+      this.hand.position.x -= grab * 4
+      this.hand.position.y += grab * (8 + drop)
+    }
     if (inspect > 0) this.inspect(inspect, portrait)
     this.hand.secondHand.rotation.z = (-(20 + Math.floor(time)) * TAU) / 60
     if (this.ejectAt !== null && shot >= this.ejectAt) this.eject()
     const flash = 1 - ease(shot, 0.007, shotgun ? 0.082 : pistol ? 0.054 : 0.061)
+    this.flash.material.color.setHex(weapon === 'plasma' ? 0x1bffff : 0xffffff)
+    this.blast.color.setHex(weapon === 'plasma' ? cyan : 0xff8e32)
     this.flash.visible = flash > 0
     this.flash.position.set(0, 0.14, muzzle - 2.63)
     this.flash.scale.setScalar(

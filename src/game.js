@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { guns } from './arsenal.js'
 import { Arms } from './arms.js'
 import { Optics } from './optics.js'
 import { Recoil, nextShotDelay, pelletOffset } from './gunplay.js'
@@ -20,38 +21,6 @@ const dist = (a, b) => hypot(a.x - b.x, a.z - b.z)
 const $ = id => document.getElementById(id)
 const set = (id, v) => {
   if ($(id).textContent !== String(v)) $(id).textContent = v
-}
-const guns = {
-  rifle: {
-    name: 'K-30',
-    mag: 30,
-    reserve: 150,
-    dmg: 38,
-    delay: 0.103,
-    reload: 1.75,
-    spread: 0.006,
-    recoil: 0.012,
-  },
-  pistol: {
-    name: 'P15',
-    mag: 15,
-    reserve: 90,
-    dmg: 53,
-    delay: 0.23,
-    reload: 1.26,
-    spread: 0.004,
-    recoil: 0.021,
-  },
-  shotgun: {
-    name: 'H-8',
-    mag: 8,
-    reserve: 48,
-    dmg: 31,
-    delay: 0.76,
-    reload: 2.16,
-    spread: 0.071,
-    recoil: 0.047,
-  },
 }
 const shops = {
   ammo: ['تأمین مهمات', 350],
@@ -274,7 +243,7 @@ export class Game {
       range.reset()
       this.count = this.rangeHits = this.rangeShots = 0
       this.inventory = {}
-      for (const id of ['rifle', 'pistol', 'shotgun']) this.equip(id)
+      for (const id of Object.keys(guns)) this.equip(id)
       this.gun = 'rifle'
       set(
         'rangeKeys',
@@ -667,6 +636,7 @@ export class Game {
     this.switchTo = id
   }
   get scoped() {
+    if (this.gun === 'sniper') return true
     if (this.gun !== 'rifle') return false
     if (this.opts.optic === 'reflex') return false
     return this.opts.optic === 'scope' || this.opts.finish !== 'rose'
@@ -674,7 +644,7 @@ export class Game {
   move(dt) {
     const i = this.input,
       k = i.keys
-    const zoom = this.scoped ? 0.61 : 0.37
+    const zoom = this.gun === 'sniper' ? 0.78 : this.scoped ? 0.61 : 0.37
     const speed = this.opts.sensitivity * 0.000022 * (1 - this.ads * zoom)
     this.yaw -= speed * i.dx
     this.pitch = clamp(this.pitch - speed * i.dy, -1.43, 1.43)
@@ -742,7 +712,7 @@ export class Game {
           this.recoil.side * 0.8),
       'YXZ'
     )
-    const focus = this.scoped ? 14 : 22
+    const focus = this.gun === 'sniper' ? 31 : this.scoped ? 14 : 22
     c.fov = this.opts.angle + this.sprint * 6 - this.ads * focus + shake * this.recoil.lift * 22
     c.updateProjectionMatrix()
     c.updateMatrixWorld()
@@ -802,7 +772,9 @@ export class Game {
       set('bonus', (boss ? 'شکست نگهبان' : head ? 'هدشات' : knife ? 'چاقو' : 'کشتار') + '  +' + reward)
       if (this.kills % 9 === 0) this.drop(e.pos)
     }
-    if (bullet && this.perks.has('surge') && ++this.arcHits % 4 === 0) {
+    const plasma = bullet && this.gun === 'plasma'
+    const surge = bullet && this.perks.has('surge') && ++this.arcHits % 4 === 0
+    if (plasma || surge) {
       const nearby = this.enemies
         .filter(
           v =>
@@ -816,7 +788,8 @@ export class Game {
       if (nearby.length) {
         this.fx.arc(point, nearby)
         this.audio.play('shockwave', 0, 0.23)
-        for (const v of nearby) this.hit(v, 94, false, v.pos.clone().add(vec(0, 1, 0)))
+        const arcDamage = (plasma ? 145 : 0) + (surge ? 94 : 0)
+        for (const v of nearby) this.hit(v, arcDamage, false, v.pos.clone().add(vec(0, 1, 0)))
       }
     }
   }
@@ -900,7 +873,7 @@ export class Game {
   spread(spec) {
     return (
       spec.spread *
-      (this.gun === 'shotgun' ? 1 - 0.23 * this.ads : 1 - 0.89 * this.ads) *
+      (1 - (this.gun === 'shotgun' ? 0.23 : this.gun === 'sniper' ? 0.99 : 0.89) * this.ads) *
       (1 + this.walk * 0.53 + this.kick * 0.83)
     )
   }
@@ -993,6 +966,7 @@ export class Game {
     this.kick = 1
     this.arms.fire()
     this.audio.play(this.gun)
+    this.burst.color.setHex(this.gun === 'plasma' ? 0x4efcff : 0xff9944)
     // One confirmation per trigger pull, including multi-target shotgun hits.
     if (connected) this.audio.play(this.world.range ? 'plate' : critical ? 'critical' : 'hit')
     if (this.inventory[this.gun].rounds === Math.floor(spec.mag / 4)) this.audio.play('lowAmmo')
@@ -1281,7 +1255,7 @@ export class Game {
         .setLength(0.9)
         .add(this.camera.position)
       if (this.tracer) {
-        this.impacts.trace(this.burst.position, this.tracer)
+        this.impacts.trace(this.burst.position, this.tracer, this.gun === 'plasma')
         this.tracer = null
       }
     }

@@ -113,6 +113,11 @@ try {
   await page.mouse.up({ button: 'right' })
   await page.keyboard.press('3')
   await expectText('name', 'H-8')
+  for (const [key, weapon] of [['4', 'V-40'], ['5', 'Atlas 75'], ['6', 'Frostline'], ['7', 'Iron Six'], ['8', 'Aurora']]) {
+    await page.waitForFunction(() => document.getElementById('cross').style.opacity === '1')
+    await page.keyboard.press(key)
+    await expectText('name', weapon)
+  }
   await page.keyboard.press('p')
   await page.click('#pause .quit')
   assert.match(await page.textContent('#start span'), /۱۰/)

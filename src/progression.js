@@ -1,3 +1,5 @@
+import { guns } from './arsenal.js'
+
 // Between-wave rewards persist for a single run. On disk we only store data,
 // never renderer objects, input state or the live enemy simulation.
 export const arenas = { alpine: 'پایگاه برفی', harbor: 'بندر طوفانی' }
@@ -74,7 +76,8 @@ export function readCheckpoint(arena) {
     )
       return null
     for (const [key, a] of Object.entries(c.inventory)) {
-      if (!['rifle', 'pistol', 'shotgun'].includes(key) || !valid(a.rounds) || !valid(a.stock)) return null
+      if (!Object.hasOwn(guns, key) || !valid(a.rounds) || !valid(a.stock)) return null
+      if (a.rounds > guns[key].mag || a.stock > guns[key].reserve) return null
     }
     return c
   } catch {
