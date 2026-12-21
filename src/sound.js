@@ -81,13 +81,18 @@ const weapons = {
   pistol: { length: 0.62, level: 0.63, echo: 0.094 },
   rifle: { length: 0.7, level: 0.66, echo: 0.066 },
   shotgun: { length: 0.99, level: 0.72, echo: 0.148 },
+  smg: { length: 0.56, level: 0.59, echo: 0.051 },
+  lmg: { length: 0.81, level: 0.67, echo: 0.086 },
+  sniper: { length: 1.27, level: 0.73, echo: 0.179 },
+  revolver: { length: 0.88, level: 0.69, echo: 0.112 },
+  plasma: { length: 0.61, level: 0.63, echo: 0.078 },
 }
 
 function shot(ctx, name) {
   const { length, level, echo } = weapons[name]
   const s = new Track(length)
   const pitch = 1 + 0.055 * rand()
-  s.metal(0, 1570 * pitch, 0.34)
+  if (name !== 'plasma') s.metal(0, 1570 * pitch, 0.34)
   if (name === 'pistol') {
     // Sharp report, then the slide reaching both ends of its travel.
     s.pressure(0.001, 0.00055 / pitch, 2.4)
@@ -116,6 +121,53 @@ function shot(ctx, name) {
     s.noise(0.035, 0.052, 370, 2950, 0.62, 0.008)
     s.metal(0.059, 880 * pitch, 0.49)
     s.metal(0.066, 2040 * pitch, 0.24)
+  } else if (name === 'smg') {
+    // Compact, high-mid burst and a fast, light action.
+    s.pressure(0.001, 0.00042 / pitch, 1.82)
+    s.noise(0, 0.043, 1510, 11300, 1.48, 0.00025)
+    s.noise(0.002, 0.072, 470, 3570, 1.37)
+    s.tone(0.003, 0.067, 316, 125 * pitch, 0.93)
+    s.metal(0.022, 2580 * pitch, 0.33)
+    s.metal(0.043, 1060 * pitch, 0.53)
+  } else if (name === 'lmg') {
+    // Two low pressure lobes and a rattling feed mechanism.
+    s.pressure(0.001, 0.00094 / pitch, 2.81)
+    s.pressure(0.006, 0.00164 / pitch, -2.11)
+    s.noise(0, 0.059, 950, 9100, 1.62, 0.0003)
+    s.noise(0.003, 0.17, 360, 2310, 1.58)
+    s.tone(0.004, 0.163, 226, 63 * pitch, 1.28)
+    s.noise(0.008, 0.24, 60, 445, 1.39)
+    s.metal(0.022, 1460 * pitch, 0.49)
+    s.metal(0.053, 605 * pitch, 0.7)
+    s.metal(0.065, 2210 * pitch, 0.37)
+  } else if (name === 'sniper') {
+    // A sharp crack over a long low rumble, then a bolt sliding home.
+    s.pressure(0.001, 0.00045 / pitch, 3.36)
+    s.pressure(0.006, 0.002 / pitch, -2.13)
+    s.noise(0, 0.053, 2400, 13200, 2.24, 0.0001)
+    s.noise(0.003, 0.184, 320, 4120, 1.91)
+    s.tone(0.006, 0.213, 360, 54 * pitch, 1.16)
+    s.noise(0.023, 0.75, 38, 510, 1.41, 0.02)
+    s.metal(0.314, 1180 * pitch, 0.54)
+    s.noise(0.331, 0.261, 422, 4690, 0.6, 0.058, 3.5)
+    s.metal(0.6, 670 * pitch, 0.74)
+  } else if (name === 'revolver') {
+    s.pressure(0.002, 0.00104 / pitch, 2.7)
+    s.noise(0.003, 0.075, 1140, 9440, 1.94)
+    s.noise(0.006, 0.174, 270, 2070, 1.51)
+    s.tone(0.004, 0.22, 290, 85 * pitch, 1.26)
+    s.tone(0.008, 0.28, 870 * pitch, 803 * pitch, 0.28)
+    s.metal(0.188, 1220 * pitch, 0.46)
+    s.metal(0.226, 2110 * pitch, 0.39)
+  } else if (name === 'plasma') {
+    // A rising charge collapses into three detuned ion sweeps.
+    s.tone(0, 0.028, 190, 1740 * pitch, 0.5, 0.009, 2.7)
+    s.noise(0.01, 0.144, 1510, 9690, 1.13)
+    s.pressure(0.014, 0.00121, 2.04)
+    for (const ratio of [1, 1.017, 1.5])
+      s.tone(0.013, 0.28, 1570 * pitch * ratio, 104 * ratio, 0.38, 0.002, 4.6)
+    s.tone(0.018, 0.27, 164, 62, 0.85)
+    s.noise(0.041, 0.53, 450, 5710, 0.76, 0.013)
   } else {
     // Broad blast and much slower pressure decay. Time both clacks to the pump.
     s.pressure(0.001, 0.00114 / pitch, 2.46)
@@ -149,7 +201,7 @@ function shot(ctx, name) {
     const air = new Track(length)
     air.noise(early, length * 0.63, 490, 5100, 0.32, 0.022)
     air.noise(late, length - late, 59, 1290, 0.34, 0.034)
-    if (name !== 'shotgun') {
+    if (!['shotgun', 'revolver', 'plasma'].includes(name)) {
       const ring = c ? 0.11 : 0.048
       air.metal(bounce, 3070 * pitch, ring)
       air.metal(bounce + 0.082, 3740 * pitch, ring * 0.44)
@@ -332,6 +384,35 @@ function* buildBank(ctx, bank) {
     s.metal(0, 930, 0.97)
     s.metal(0.096, 1580, 0.59)
     for (const [j, f] of [392, 587, 784].entries()) s.tone(0.07 * j, 0.68, f, f, 0.41, 0.009)
+  })
+  yield
+  // The box controls the tick cadence, so each tick fits within one roll step.
+  add('boxOpen', 0.82, 0.6, s => {
+    s.metal(0, 817, 0.84)
+    s.metal(0.067, 1730, 0.61)
+    s.tone(0.075, 0.32, 129, 66, 0.88)
+    s.noise(0.087, 0.63, 150, 3400, 0.72, 0.11, 3.8)
+    s.tone(0.094, 0.65, 98, 294, 0.42, 0.09, 4.7)
+  })
+  add('boxSpin', 0.087, 0.38, s => {
+    s.metal(0, 1580, 0.64)
+    s.tone(0.007, 0.074, 530, 390, 0.51)
+  })
+  add('boxWin', 1.42, 0.52, s => {
+    s.metal(0, 1020, 0.72)
+    s.noise(0.014, 0.59, 680, 7300, 0.39, 0.053)
+    for (const [i, hz] of [294, 440, 587, 740, 988].entries()) {
+      const onset = i * 0.068
+      s.tone(onset, 1.12, hz * 1.012, hz, 0.35, 0.008)
+      s.tone(onset, 0.44, hz * 2.76, hz * 2.74, 0.11)
+    }
+  })
+  add('boxClose', 0.51, 0.55, s => {
+    s.noise(0, 0.23, 210, 2150, 0.83, 0.072, 3.7)
+    s.tone(0.085, 0.37, 184, 47, 1.2)
+    s.noise(0.085, 0.27, 54, 760, 1.21)
+    s.metal(0.093, 621, 0.73)
+    s.metal(0.165, 1012, 0.36)
   })
   yield
   for (const name of ['wave', 'end']) {
