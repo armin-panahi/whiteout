@@ -78,18 +78,36 @@ class Track {
 }
 
 const weapons = {
-  pistol: { length: 0.62, level: 0.63, echo: 0.094 },
-  rifle: { length: 0.7, level: 0.66, echo: 0.066 },
-  shotgun: { length: 0.99, level: 0.72, echo: 0.148 },
-  smg: { length: 0.56, level: 0.59, echo: 0.051 },
-  lmg: { length: 0.81, level: 0.67, echo: 0.086 },
-  sniper: { length: 1.27, level: 0.73, echo: 0.179 },
-  revolver: { length: 0.88, level: 0.69, echo: 0.112 },
-  plasma: { length: 0.61, level: 0.63, echo: 0.078 },
+  pistol: { length: 0.62, level: 0.63, echo: 0.094, coil: 1318 },
+  rifle: { length: 0.7, level: 0.66, echo: 0.066, coil: 988 },
+  shotgun: { length: 0.99, level: 0.72, echo: 0.148, coil: 587 },
+  smg: { length: 0.56, level: 0.59, echo: 0.051, coil: 1480 },
+  lmg: { length: 0.81, level: 0.67, echo: 0.086, coil: 740 },
+  sniper: { length: 1.27, level: 0.73, echo: 0.179, coil: 1175 },
+  revolver: { length: 0.88, level: 0.69, echo: 0.112, coil: 880 },
+  plasma: { length: 0.61, level: 0.63, echo: 0.078, coil: 1760 },
+}
+
+// Give the upgraded round a second pressure pulse and a ringing coil.
+// The pulse fits between automatic shots. Slow weapons sustain the arc.
+function discharge(length, hz) {
+  const layer = new Track(length)
+  const body = length * 0.23
+  layer.pressure(0.005, 0.0021, 1.63)
+  layer.tone(0.006, body, 182, 49, 1.18, 0.002, 4.9)
+  layer.noise(0.009, body, 48, 480, 0.77)
+  layer.tone(0.017, body, hz * 2.6, hz * 0.5, 0.39, 0.003)
+  for (const ratio of [1, 1.011, 1.503])
+    layer.tone(0.025, length * 0.6, hz * ratio * 0.73, hz * ratio, 0.13, 0.016, 5)
+  for (let i = 0; i < 7; i++) {
+    const t = 0.022 + body * (i + Math.random()) * 0.27
+    layer.noise(t, 0.033, 2600, 9700, 0.45 - i * 0.054, 0.0003)
+  }
+  return layer.data
 }
 
 function shot(ctx, name) {
-  const { length, level, echo } = weapons[name]
+  const { length, level, echo, coil } = weapons[name]
   const s = new Track(length)
   const pitch = 1 + 0.055 * rand()
   if (name !== 'plasma') s.metal(0, 1570 * pitch, 0.34)
@@ -188,6 +206,8 @@ function shot(ctx, name) {
   // Center the direct report. Reflect a filtered copy of its pressure wave
   // from either side at slightly different distances for each take.
   const buffer = ctx.createBuffer(2, s.data.length, RATE)
+  const forged = ctx.createBuffer(2, s.data.length, RATE)
+  const charge = discharge(length, coil * pitch)
   const early = echo * (0.74 + 0.1 * rand())
   const late = echo * (1.51 + 0.17 * rand())
   const bounce = 0.38 + 0.032 * rand()
@@ -196,6 +216,7 @@ function shot(ctx, name) {
     const a = Math.round((early + side * 0.003) * RATE)
     const b = Math.round((late - side * 0.007) * RATE)
     const out = buffer.getChannelData(c)
+    const powered = forged.getChannelData(c)
     // Independent high and low bands diffuse after the first wall returns.
     // Damp the high end faster to leave a distant rumble in the last frame.
     const air = new Track(length)
@@ -213,10 +234,14 @@ function shot(ctx, name) {
       wall += 0.31 * ((i >= a && i < a + end ? s.data[i - a] : 0) - wall)
       distant += 0.13 * ((i >= b && i < b + end ? s.data[i - b] : 0) - distant)
       const sample = s.data[i] + wall * (0.21 - side * 0.05) + distant * (0.14 + side * 0.032)
-      out[i] = Math.tanh(sample + air.data[i]) * level * Math.min(1, (out.length - 1 - i) / 120)
+      // Bake both variants from the same take so either costs one voice.
+      const dry = sample + air.data[i]
+      const volume = level * Math.min(1, (out.length - 1 - i) / 120)
+      out[i] = Math.tanh(dry) * volume
+      powered[i] = Math.tanh(dry + charge[i]) * volume
     }
   }
-  return buffer
+  return { buffer, forged }
 }
 
 // A rough vocal-fold pulse, turbulence and three moving vowel resonances.
@@ -278,8 +303,11 @@ function* buildBank(ctx, bank) {
   }
   for (const name of Object.keys(weapons)) {
     bank[name] = []
+    bank['forged-' + name] = []
     for (let i = 0; i < 4; i++) {
-      bank[name].push(shot(ctx, name))
+      const { buffer, forged } = shot(ctx, name)
+      bank[name].push(buffer)
+      bank['forged-' + name].push(forged)
       yield
     }
   }
@@ -413,6 +441,38 @@ function* buildBank(ctx, bank) {
     s.noise(0.085, 0.27, 54, 760, 1.21)
     s.metal(0.093, 621, 0.73)
     s.metal(0.165, 1012, 0.36)
+  })
+  yield
+  add('forgeStart', 2.4, 0.54, s => {
+    // Lock the breech, feed the carriage, then wind up the induction motor.
+    s.metal(0, 650, 0.93)
+    s.tone(0.011, 0.31, 245, 57, 0.89)
+    s.noise(0.038, 0.6, 170, 3100, 0.84, 0.081, 3.6)
+    for (const [i, t] of [0.085, 0.18, 0.26, 0.325, 0.38, 0.43].entries())
+      s.metal(t, 780 + i * 81, 0.35)
+    s.metal(0.52, 470, 0.82)
+    s.noise(0.52, 1.88, 120, 1800, 0.61, 0.29, 2.4)
+    let phase = 0
+    for (let i = 0.4 * RATE; i < s.data.length; i++) {
+      const t = (i / RATE - 0.4) / 2
+      phase += (TAU * (54 + 166 * t * t)) / RATE
+      const pulse = 0.76 + 0.24 * Math.sin(phase * 0.071)
+      const overtone = Math.sin(4 * phase + 1.2 * Math.sin(phase * 0.51))
+      const env = Math.min(1, t * 4, (1 - t) * 25)
+      s.data[i] += env * pulse * (0.39 * Math.sin(phase) + t * 0.28 * overtone)
+    }
+    for (let i = 0; i < 9; i++) s.noise(1.41 + i * 0.105, 0.13, 1960, 9200, 0.16 + i * 0.03)
+  })
+  add('forgeReady', 1.24, 0.57, s => {
+    // Release the clamp and resolve the rising motor into a bright chord.
+    s.pressure(0, 0.003, 1.32)
+    s.metal(0.01, 560, 0.77)
+    s.noise(0.027, 0.49, 810, 6350, 0.72, 0.03)
+    s.metal(0.147, 1390, 0.58)
+    for (const [i, hz] of [220, 554.37, 659.25, 880].entries()) {
+      s.tone(0.054 * i, 1.03, hz * 0.99, hz, 0.34, 0.012, 4.7)
+      s.tone(0.054 * i, 0.61, hz * 2.02, hz * 2, 0.11)
+    }
   })
   yield
   for (const name of ['wave', 'end']) {
@@ -681,7 +741,7 @@ export class Sound {
       source = ctx.createBufferSource()
     const mix = ctx.createGain(),
       panner = ctx.createStereoPanner()
-    if (weapons[name]) {
+    if (weapons[name] || name.startsWith('forged-')) {
       // Step by a nonzero offset so even a long burst never repeats a take.
       const jump = 1 + Math.floor(Math.random() * (sample.length - 1))
       this.take[name] = ((this.take[name] ?? -1) + jump) % sample.length
@@ -699,7 +759,8 @@ export class Sound {
     } else {
       source.buffer = Array.isArray(sample) ? sample[Math.random() < 0.5 ? 0 : 1] : sample
       const spread = ['step', 'run', 'groan', 'snarl', 'death', 'hurt'].includes(name) ? 0.135 : 0.042
-      source.playbackRate.value = 1 + spread * rand()
+      // The machine animation and the winding motor end on the same beat.
+      if (name !== 'forgeStart' && name !== 'forgeReady') source.playbackRate.value = 1 + spread * rand()
     }
     const feedback = name === 'hit' || name === 'critical' || name === 'lowAmmo'
     mix.gain.value = gain
