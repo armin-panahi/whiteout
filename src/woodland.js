@@ -93,7 +93,7 @@ class Batch {
   }
 }
 
-export function addWoodland(scene, boxes) {
+export function addWoodland(scene, boxes, training = false) {
   let seed = 937
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
   const bark = new Batch()
@@ -167,6 +167,14 @@ export function addWoodland(scene, boxes) {
   }
   // Distant crowns above the gap cleared for the extraction route.
   for (let i = 0; i < 7; i++) tree(-18 + i * 4.5, -42 - rand() * 5, 14 + rand() * 10, i % 3 === 0)
+  if (training) {
+    for (let i = 0; i < 36; i++) {
+      const side = i % 2 ? 1 : -1
+      tree(side * (7.5 + rand() * 6), 15 - rand() * 34, 10 + rand() * 10, rand() > .36)
+    }
+    for (let i = 0; i < 14; i++)
+      tree(rand() * 14 - 7, -16 - rand() * 4, 8 + rand() * 8, rand() < .55)
+  }
   bark.add(scene)
   canopy.add(scene, { map: branches(rand), alphaTest: 0.34 })
 

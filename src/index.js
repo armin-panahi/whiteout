@@ -86,6 +86,7 @@ for (const button of document.querySelectorAll('[data-arena]'))
     dialog('')
   }
 $('fresh').onclick = () => dialog('confirm')
+$('practice').onclick = () => start(false, true)
 $('newRun').onclick = () => start(true)
 const view = $('view')
 const choose = (button, icon, label) => {
@@ -204,8 +205,9 @@ document.addEventListener('pointerlockchange', () => {
 })
 function pause() {
   if (state !== 'playing' || game.escaped) return
-  $('runInfo').textContent =
-    arenas[game.arena] + '  ·  موج ' + fa(game.wave) + (game.saved ? '  ·  ذخیره در ابتدای موج' : '')
+  $('runInfo').textContent = game.world.range
+    ? 'میدان تمرین  ·  ' + fa(game.rangeHits) + ' اصابت'
+    : arenas[game.arena] + '  ·  موج ' + fa(game.wave) + (game.saved ? '  ·  ذخیره در ابتدای موج' : '')
   $('owned').replaceChildren()
   for (const key of game.perks) {
     const item = document.createElement('span')
@@ -285,10 +287,10 @@ function quit() {
   $('front').hidden = false
   $('hud').hidden = true
 }
-async function start(fresh = false) {
+async function start(fresh = false, practice = false) {
   if (state === 'loading') return
-  const saved = fresh ? null : readCheckpoint(opts.arena)
-  $('loading').textContent = 'در حال آماده‌سازی ' + arenas[opts.arena] + '…'
+  const saved = fresh || practice ? null : readCheckpoint(opts.arena)
+  $('loading').textContent = 'در حال آماده‌سازی ' + (practice ? 'میدان تمرین' : arenas[opts.arena]) + '…'
   state = 'loading'
   dialog('')
   $('hud').hidden = true
@@ -301,7 +303,7 @@ async function start(fresh = false) {
       game = new Game(audio, opts, input, finish, reward)
       await game.prepare()
     }
-    await game.selectArena(opts.arena)
+    await game.selectArena(practice ? 'range' : opts.arena)
     game.reset(saved)
     game.tick(0)
     if (fresh) checkpoint(opts.arena, null)

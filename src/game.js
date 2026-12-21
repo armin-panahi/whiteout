@@ -3,6 +3,7 @@ import { Arms } from './arms.js'
 import { Optics } from './optics.js'
 import { Recoil, nextShotDelay, pelletOffset } from './gunplay.js'
 import { buildWorld } from './world.js'
+import { plateHit } from './range.js'
 import { buildHarbor } from './harbor.js'
 import { Extraction } from './extraction.js'
 import { CombatFX, slamRange } from './combat-fx.js'
@@ -143,7 +144,7 @@ export class Game {
   async selectArena(arena) {
     if (!this.maps.has(arena)) {
       const scene = new T.Scene()
-      const world = await (arena === 'harbor' ? buildHarbor : buildWorld)(scene)
+      const world = await (arena === 'harbor' ? buildHarbor(scene) : buildWorld(scene, arena === 'range'))
       const nav = new Navigation(world.boxes)
       const hulls = world.boxes.map(
         ({ x, z, w, d, h }) => new T.Box3(vec(x - w / 2, 0, z - d / 2), vec(x + w / 2, h, z + d / 2))
@@ -267,7 +268,18 @@ export class Game {
       this.rescue = Number.isFinite(saved.rescue) ? clamp(saved.rescue, 0, 1) : 0
       this.exitOpen = saved.wave > 5
     }
-    this.begin(!!saved)
+    const range = this.world.range
+    $('hud').classList.toggle('training', !!range)
+    $('drill').hidden = !range
+    if (range) {
+      range.reset()
+      this.count = this.rangeHits = this.rangeShots = 0
+      this.equip('shotgun')
+      set(
+        'rangeKeys',
+        this.input.touch ? 'بررسی سلاح با دکمهٔ بررسی' : 'بررسی سلاح  [ F ]    ·    تعویض  [ Q ]'
+      )
+    } else this.begin(!!saved)
     this.cameraUpdate(0)
     this.hud()
   }
@@ -606,7 +618,14 @@ export class Game {
   action(key) {
     if (key === 'KeyF') {
       if (this.inspect) this.inspect = 0
-      else if (!(this.reload || this.swapping || this.melee || this.throwTime || this.input.aim || this.input.fire)) {
+      else if (!(
+        this.reload ||
+        this.swapping ||
+        this.melee ||
+        this.throwTime ||
+        this.input.aim ||
+        this.input.fire
+      )) {
         this.inspect = 0.001
         this.audio.play('inspect')
       }
@@ -675,6 +694,10 @@ export class Game {
       0.34,
       this.p.y
     )
+    if (this.world.range) {
+      this.p.x = clamp(this.p.x, -5, 5)
+      this.p.z = clamp(this.p.z, 7.6, 17.5)
+    }
     this.vy -= 17.5 * dt
     this.p.y += this.vy * dt
     // The horde can pin the player. A sidestep or a gap still permits escape.
@@ -757,14 +780,7 @@ export class Game {
     const dead = (e.hp -= this.instant > 0 && !boss ? 1e6 : amount * (1 + this.power * 0.48)) <= 0
     if (bullet && !boss && this.perks.has('frost')) e.slow = 2
     this.debris(point, true, dead ? 22 : 8)
-    // Keep the strongest confirmation when a single shell strikes a crowd.
-    const rank = (dead ? 2 : 0) + (head ? 1 : 0)
-    if (this.markerTime !== this.time || rank > this.markerRank) {
-      this.markerTime = this.time
-      this.markerRank = rank
-      this.markerTimer = dead ? 0.27 : 0.16
-      $('marker').dataset.type = ['hit', 'critical', 'kill', 'headshot'][rank]
-    }
+    this.markHit(dead, head)
     if (dead) this.audio.play(head ? 'head' : 'death', 0, bullet ? 0.63 : 1)
     else if (!bullet) this.audio.play('hit', 0, 0.75)
     e.hit = 1
@@ -885,6 +901,16 @@ export class Game {
       (1 + this.walk * 0.53 + this.kick * 0.83)
     )
   }
+  markHit(dead, head) {
+    // Keep the strongest confirmation when a single shell strikes multiple targets.
+    const rank = (dead ? 2 : 0) + (head ? 1 : 0)
+    if (this.markerTime !== this.time || rank > this.markerRank) {
+      this.markerTime = this.time
+      this.markerRank = rank
+      this.markerTimer = dead ? 0.27 : 0.16
+      $('marker').dataset.type = ['hit', 'critical', 'kill', 'headshot'][rank]
+    }
+  }
   // Segment tests stop at cover. Head position follows the animated neck joint.
   shoot(spec) {
     const origin = this.camera.position
@@ -938,19 +964,34 @@ export class Game {
         this.hit(victim, spec.dmg * (head ? 3.25 : 1), head, at, true)
       } else {
         const surface = this.world.surfaces.cast(ray)
-        if (surface) {
+        const hit =
+          this.world.range &&
+          plateHit(this.world.range.plates, ray, surface ? surface.point.distanceTo(origin) : 42)
+        if (hit) {
+          hit.plate.down = 1.5
+          connected = true
+          critical ||= hit.center
+          this.points += hit.center ? 100 : 50
+          this.markHit(false, hit.center)
+          at.copy(hit.point)
+          this.debris(at, false, 9)
+        } else if (surface) {
           at.copy(surface.point)
           this.impacts.impact(surface, pelletCount > 1 || this.opts.quality === 0)
         }
       }
       if (n === 0 && this.opts.shake && this.ads < 0.6) this.tracer = at.clone()
     }
+    if (this.world.range) {
+      this.rangeShots++
+      if (connected) this.rangeHits++
+    }
     this.recoil.fire(spec.recoil, this.ads, this.opts.shake, random() * 2 - 1)
     this.kick = 1
     this.arms.fire()
     this.audio.play(this.gun)
     // One confirmation per trigger pull, including multi-target shotgun hits.
-    if (connected) this.audio.play(critical ? 'critical' : 'hit')
+    if (connected) this.audio.play(this.world.range ? 'plate' : critical ? 'critical' : 'hit')
     if (this.inventory[this.gun].rounds === Math.floor(spec.mag / 4)) this.audio.play('lowAmmo')
     this.burst.intensity =
       (this.gun === 'shotgun' ? 23 : this.gun === 'pistol' ? 8 : 13) * (this.opts.shake ? 1 : 0.55)
@@ -959,7 +1000,16 @@ export class Game {
     if (this.inspect) {
       const { fire, tap, aim } = this.input
       this.inspect += dt / 4
-      if (this.inspect >= 1 || fire || tap || aim || this.reload || this.swapping || this.melee || this.throwTime)
+      if (
+        this.inspect >= 1 ||
+        fire ||
+        tap ||
+        aim ||
+        this.reload ||
+        this.swapping ||
+        this.melee ||
+        this.throwTime
+      )
         this.inspect = 0
     }
     const previous = this.shot
@@ -989,7 +1039,7 @@ export class Game {
       this.reload += dt / (spec.reload * (this.perks.has('quick') ? 0.65 : 1))
       if (this.reload >= 1) {
         const add = min(spec.mag - inv.rounds, inv.stock)
-        inv.stock -= add
+        if (!this.world.range) inv.stock -= add
         inv.rounds += add
         this.reload = 0
         this.audio.play('rack', 0, 0.6)
@@ -1132,7 +1182,7 @@ export class Game {
     set('hp', Math.ceil(this.health))
     set('wave', mark2(this.wave))
     set('ammo', mark2(inv.rounds))
-    set('reserve', inv.stock)
+    set('reserve', this.world.range ? '∞' : inv.stock)
     set('name', guns[this.gun].name + (this.power ? '  +' + this.power : ''))
     set(
       'left',
@@ -1184,7 +1234,13 @@ export class Game {
               ? 'سلاح را عوض کن'
               : ''
       )
-    this.drawMap()
+    if (this.world.range) {
+      const accuracy = Math.round((100 * this.rangeHits) / max(1, this.rangeShots))
+      set(
+        'resultsRange',
+        fa(this.rangeHits) + ' اصابت از ' + fa(this.rangeShots) + ' شلیک  ·  ' + fa(accuracy) + '٪'
+      )
+    } else this.drawMap()
   }
   render(dt) {
     const i = this.input
@@ -1245,7 +1301,8 @@ export class Game {
     this.damage = max(0, this.damage - dt * 1.41)
     if (!this.healDelay) this.health = min(this.maxHealth, this.health + dt * 13)
     this.move(dt)
-    this.animateHorde(dt)
+    if (this.world.range) this.world.range.update(dt)
+    else this.animateHorde(dt)
     this.weapons(dt)
     this.impacts.step(dt)
     this.ordnance(dt)

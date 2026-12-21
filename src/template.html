@@ -123,6 +123,11 @@
     </section>
     <section id="hud" hidden>
       <div id="vignette"></div>
+      <div id="drill" hidden dir="rtl">
+        <b>میدان تمرین</b>
+        <span id="resultsRange"></span>
+        <small id="rangeKeys"></small>
+      </div>
       <div id="damage"></div>
       <div id="bearing"></div>
       <canvas id="radar" width="320" height="320"></canvas>
@@ -234,6 +239,10 @@
               </span>
             </button>
           </div>
+          <button id="practice">
+            <svg><use href="#aim" /></svg>
+            میدان تمرین · اهداف فلزی
+          </button>
           <button id="fresh" hidden>شروع دوباره از موج اول</button>
         </div>
         <div id="confirm" hidden>

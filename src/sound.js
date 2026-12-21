@@ -286,6 +286,11 @@ function* buildBank(ctx, bank) {
       }
     })
   }
+  add('plate', 0.76, 0.48, s => {
+    s.metal(0.038, 1850, 0.45)
+    for (const hz of [682, 1180, 1825, 3350])
+      s.tone(0.04, 0.64, hz, hz * 0.996, 0.24)
+  })
   add('inspect', 0.55, 0.51, s => {
     // Glove rub, fabric movement and the slight rattle of the sling mount.
     s.noise(0, 0.31, 180, 2240, 0.43, 0.061, 3.8)

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { BoxGeometry, Ray, Vector3 } from 'three'
 import { Surfaces } from './src/surfaces.js'
+import { plateHit } from './src/range.js'
 import { Recoil, nextShotDelay, pelletOffset } from './src/gunplay.js'
 
 function continuousFire(fps, interval, seconds) {
@@ -49,6 +50,14 @@ surfaces.add(new BoxGeometry(3, 3, 1).translate(0, 1, -8), 'stone')
 surfaces.add(new BoxGeometry(2, 2, 0.2).rotateY(Math.PI / 4).translate(0, 1, -4), 'metal')
 const ray = new Ray(new Vector3(0, 1, 0), new Vector3(0, 0, -1))
 const panel = surfaces.cast(ray)
+const plates = [{ x: 0.2, y: 1, z: -9 }, { x: 0, y: 1, z: -3 }]
+assert.equal(plateHit(plates, ray, 2), null)
+assert.equal(plateHit(plates, ray, 12).center, true)
+plates[1].down = 1
+assert.equal(plateHit(plates, ray, 12).center, false)
+assert.equal(plateHit(plates, ray, 5), null)
+plates[0].x = 0.5
+assert.equal(plateHit(plates, ray, 12), null)
 assert.equal(panel.material, 'metal')
 assert.ok(Math.abs(panel.point.z + 4 - 0.1 * Math.SQRT2) < 1e-5)
 assert.ok(Math.abs(panel.normal.x - Math.SQRT1_2) < 1e-5)

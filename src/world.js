@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { Surfaces } from './surfaces.js'
+import { buildRange } from './range.js'
 import { addWoodland } from './woodland.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import skyURL from '../assets/sky.webp'
@@ -33,7 +34,7 @@ export function haze(color = '#ffffff', hard = false) {
     c.fillRect(0, 0, 128, 128)
   })
 }
-export async function buildWorld(scene) {
+export async function buildWorld(scene, training = false) {
   let seed = 814
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
   const loader = new T.TextureLoader()
@@ -314,206 +315,212 @@ export async function buildWorld(scene) {
       bank(ux, f + 0.14, 1.72, 0.5, 0.75)
     })
   }
-  building(16.7, -8, -half, 13, 5.7, 8.18, '07', 'QUARANTINE', 0xb5261d)
-  building(-16, 1.5, half, 11, 6, 7.53, '02', 'RELAY STATION', 0x1f5474)
-  building(8.7, 16.9, PI, 12, 4.6, 8.43, '04', 'RESEARCH', 0xb7271a)
-  building(-13.5, -18.7, 0, 11, 4.8, 8.34, '03', 'POWER GRID', 0xa42919)
-  tower(8.36, -21.5, -0.4)
-  tower(-16, 22, 2.2)
-  tower(24, 7, -half)
-  // Outer concrete retaining wall, fence and razor wire
-  const fence = canvas(128, 128, c => {
-    c.lineWidth = 3.5
-    c.strokeStyle = '#1c2936'
-    for (let i = -128; i <= 256; i += 32) {
-      c.moveTo(i, 0)
-      c.lineTo(i + 128, 128)
-      c.moveTo(i, 0)
-      c.lineTo(i - 128, 128)
-    }
-    c.stroke()
-  })
-  fence.wrapS = fence.wrapT = T.RepeatWrapping
-  fence.repeat.set(28, 1.25)
-  const fenceMat = new T.MeshBasicMaterial({ map: fence, alphaTest: 0.32, side: T.DoubleSide })
-  for (let i = 0; i < 4; i++)
-    local(0, 0, i * half, () => {
-      box(0, 0.88, -19.35, 39, 1.76, 0.7, 0xaab4c1, wall, 0, 2)
-      box(0, 1.79, -19.35, 39, 0.1, 0.76, ice, frost, 0, 3)
-      const mesh = new T.Mesh(new T.PlaneGeometry(39, 1.6), fenceMat)
-      mesh.position.set(0, 2.61, -19.33)
-      mesh.applyMatrix4(transform)
-      scene.add(mesh)
-      for (let j = -19; j <= 19; j += 3.8) {
-        box(j, 1.79, -19.18, 0.096, 3.58, 0.11, dark)
-        pipe(j, 3.44, -19.18, j, 3.89, -18.82, 0.047, dark)
-        bank(j, -19, 1.4 + rand(), 0.1 + rand() * 0.45, rand() + 0.48)
+  let range
+  if (training) {
+    range = buildRange(scene, { box, block, pipe, sign, bank, batch, canvas, rand, wall, plate, frost })
+  } else {
+    building(16.7, -8, -half, 13, 5.7, 8.18, '07', 'QUARANTINE', 0xb5261d)
+    building(-16, 1.5, half, 11, 6, 7.53, '02', 'RELAY STATION', 0x1f5474)
+    building(8.7, 16.9, PI, 12, 4.6, 8.43, '04', 'RESEARCH', 0xb7271a)
+    building(-13.5, -18.7, 0, 11, 4.8, 8.34, '03', 'POWER GRID', 0xa42919)
+    tower(8.36, -21.5, -0.4)
+    tower(-16, 22, 2.2)
+    tower(24, 7, -half)
+    // Outer concrete retaining wall, fence and razor wire
+    const fence = canvas(128, 128, c => {
+      c.lineWidth = 3.5
+      c.strokeStyle = '#1c2936'
+      for (let i = -128; i <= 256; i += 32) {
+        c.moveTo(i, 0)
+        c.lineTo(i + 128, 128)
+        c.moveTo(i, 0)
+        c.lineTo(i - 128, 128)
       }
-      for (let h of [3.36, 3.7, 3.87])
-        pipe(-19.4, h, -19 + (h - 3.63), 19.4, h, -19 + (h - 3.63), 0.023, carbon)
-      box(0, 1.82, -19, 5.7, 3.64, 0.18, 0xc4d2da, plate, 0, 2)
-      for (let j of [-1, 1]) {
-        box(j * 2.88, 2.06, -18.89, 0.32, 4.12, 0.33, dark)
-        beacon(j * 2.88, 4.13, -18.89)
-      }
-      box(0, 3.87, -18.91, 6, 0.45, 0.37, carbon)
-      sign(0, 3.86, -18.68, 4.5, 0.38, '//   LOCKDOWN   //', '#ffad69')
-      sign(0, 1.98, -18.89, 2.42, 1.48, '0' + (i + 1), '#d0d6d3')
-      for (let j = 0; j < 3; j++) cable(-18, 8 + j * 0.23, -12, 18, 9 + j * 0.31, -11, 2.3 + j * 0.33, 0.039)
-      for (let x of [-18, 18]) {
-        pipe(x, 0, -12, x, 9.8, -12, 0.132, dark)
-        box(x, 8.96, -12, 1.6, 0.11, 0.21, dark)
-      }
+      c.stroke()
     })
+    fence.wrapS = fence.wrapT = T.RepeatWrapping
+    fence.repeat.set(28, 1.25)
+    const fenceMat = new T.MeshBasicMaterial({ map: fence, alphaTest: 0.32, side: T.DoubleSide })
+    for (let i = 0; i < 4; i++)
+      local(0, 0, i * half, () => {
+        box(0, 0.88, -19.35, 39, 1.76, 0.7, 0xaab4c1, wall, 0, 2)
+        box(0, 1.79, -19.35, 39, 0.1, 0.76, ice, frost, 0, 3)
+        const mesh = new T.Mesh(new T.PlaneGeometry(39, 1.6), fenceMat)
+        mesh.position.set(0, 2.61, -19.33)
+        mesh.applyMatrix4(transform)
+        scene.add(mesh)
+        for (let j = -19; j <= 19; j += 3.8) {
+          box(j, 1.79, -19.18, 0.096, 3.58, 0.11, dark)
+          pipe(j, 3.44, -19.18, j, 3.89, -18.82, 0.047, dark)
+          bank(j, -19, 1.4 + rand(), 0.1 + rand() * 0.45, rand() + 0.48)
+        }
+        for (let h of [3.36, 3.7, 3.87])
+          pipe(-19.4, h, -19 + (h - 3.63), 19.4, h, -19 + (h - 3.63), 0.023, carbon)
+        box(0, 1.82, -19, 5.7, 3.64, 0.18, 0xc4d2da, plate, 0, 2)
+        for (let j of [-1, 1]) {
+          box(j * 2.88, 2.06, -18.89, 0.32, 4.12, 0.33, dark)
+          beacon(j * 2.88, 4.13, -18.89)
+        }
+        box(0, 3.87, -18.91, 6, 0.45, 0.37, carbon)
+        sign(0, 3.86, -18.68, 4.5, 0.38, '//   LOCKDOWN   //', '#ffad69')
+        sign(0, 1.98, -18.89, 2.42, 1.48, '0' + (i + 1), '#d0d6d3')
+        for (let j = 0; j < 3; j++)
+          cable(-18, 8 + j * 0.23, -12, 18, 9 + j * 0.31, -11, 2.3 + j * 0.33, 0.039)
+        for (let x of [-18, 18]) {
+          pipe(x, 0, -12, x, 9.8, -12, 0.132, dark)
+          box(x, 8.96, -12, 1.6, 0.11, 0.21, dark)
+        }
+      })
 
-  function container(x, z, a, id) {
-    local(x, z, a, () => {
-      block(0, 0, 6.45, 2.63, 2.74)
-      box(0, 1.35, 0, 6.35, 2.7, 2.52, 0xcac1b2, cargo, 0, 2.64)
-      for (let j of [-1, 1]) {
-        for (let l of [0.1, 2.61]) box(0, l, 1.293 * j, 6.51, 0.18, 0.1, 0x762922)
-        for (let k of [-1, 1]) box(k * 3.153, 1.35, 1.25 * j, 0.17, 2.68, 0.17, 0x6f2924)
-        for (let k = -1; k <= 1; k += 0.64) pipe(j * 3.2, 0.17, k, j * 3.2, 2.56, k, 0.044, steel)
-        for (let l of [0.15, 1.1, 2.55]) box(j * 3.219, l, 0, 0.088, 0.08, 2.54, dark)
-        sign(0, 1.37, j * 1.286, 2.7, 0.98, id, '#f1dfca', '', j < 0 ? PI : 0)
-        sign(2.33 * j, 2.15, j * 1.293, 0.87, 0.29, 'MAX  29 T', '#1f1b18', '#e5b646', j < 0 ? PI : 0)
-        bank(-1.6 * j, 1.32 * j, 1.54, 0.26, 0.56)
-      }
-      box(0, 2.74, 0, 6.5, 0.12, 2.68, ice, frost, 0, 2.5)
-      bank(0.88, 0, 2.28, 0.27, 1.28)
-    })
-  }
-  container(-6.19, -1.8, -0.5 * PI, 'C – 19')
-  container(8.13, -9.41, 0, 'RX – 5')
-  container(-9.45, 11.38, 0, 'C – 16')
-  container(12.81, 8.32, half, 'HX – 2')
-  function crate(x, z, n = 1, w = 1.72, d = 1.4) {
-    local(x, z, 0, () => {
-      block(0, 0, w, d, 0.96 * n)
-      for (let k = 0; k < n; k++) {
-        const j = k * 0.96
-        box(0, j + 0.48, 0, w, 0.9, d, 0x98a4a8, plate)
-        for (let h of [0.11, 0.72, 0.88]) box(0, j + h, 0, w + 0.065, 0.1, d + 0.06, carbon)
-        for (let l of [-1, 1]) {
-          for (let u of [-0.38, 0.38]) {
-            box(u * w, j + 0.47, l * d * 0.5, 0.13, 0.9, 0.085, dark)
-            box(u * w, j + 0.74, l * (d * 0.5 + 0.054), 0.11, 0.22, 0.07, steel)
+    function container(x, z, a, id) {
+      local(x, z, a, () => {
+        block(0, 0, 6.45, 2.63, 2.74)
+        box(0, 1.35, 0, 6.35, 2.7, 2.52, 0xcac1b2, cargo, 0, 2.64)
+        for (let j of [-1, 1]) {
+          for (let l of [0.1, 2.61]) box(0, l, 1.293 * j, 6.51, 0.18, 0.1, 0x762922)
+          for (let k of [-1, 1]) box(k * 3.153, 1.35, 1.25 * j, 0.17, 2.68, 0.17, 0x6f2924)
+          for (let k = -1; k <= 1; k += 0.64) pipe(j * 3.2, 0.17, k, j * 3.2, 2.56, k, 0.044, steel)
+          for (let l of [0.15, 1.1, 2.55]) box(j * 3.219, l, 0, 0.088, 0.08, 2.54, dark)
+          sign(0, 1.37, j * 1.286, 2.7, 0.98, id, '#f1dfca', '', j < 0 ? PI : 0)
+          sign(2.33 * j, 2.15, j * 1.293, 0.87, 0.29, 'MAX  29 T', '#1f1b18', '#e5b646', j < 0 ? PI : 0)
+          bank(-1.6 * j, 1.32 * j, 1.54, 0.26, 0.56)
+        }
+        box(0, 2.74, 0, 6.5, 0.12, 2.68, ice, frost, 0, 2.5)
+        bank(0.88, 0, 2.28, 0.27, 1.28)
+      })
+    }
+    container(-6.19, -1.8, -0.5 * PI, 'C – 19')
+    container(8.13, -9.41, 0, 'RX – 5')
+    container(-9.45, 11.38, 0, 'C – 16')
+    container(12.81, 8.32, half, 'HX – 2')
+    function crate(x, z, n = 1, w = 1.72, d = 1.4) {
+      local(x, z, 0, () => {
+        block(0, 0, w, d, 0.96 * n)
+        for (let k = 0; k < n; k++) {
+          const j = k * 0.96
+          box(0, j + 0.48, 0, w, 0.9, d, 0x98a4a8, plate)
+          for (let h of [0.11, 0.72, 0.88]) box(0, j + h, 0, w + 0.065, 0.1, d + 0.06, carbon)
+          for (let l of [-1, 1]) {
+            for (let u of [-0.38, 0.38]) {
+              box(u * w, j + 0.47, l * d * 0.5, 0.13, 0.9, 0.085, dark)
+              box(u * w, j + 0.74, l * (d * 0.5 + 0.054), 0.11, 0.22, 0.07, steel)
+            }
+            box(0, j + 0.46, l * (d * 0.5 + 0.004), 0.42, 0.12, 0.065, carbon)
+            box(0, j + 0.46, l * (d * 0.5 + 0.047), 0.35, 0.043, 0.023, steel)
+            for (let m = -0.35; m < 0.4; m += 0.233) box(l * w * 0.5, j + 0.38, d * m, 0.09, 0.38, 0.07, dark)
+            box(l * w * 0.5, j + 0.81, 0, 0.096, 0.06, 0.55, 0xd58432)
           }
-          box(0, j + 0.46, l * (d * 0.5 + 0.004), 0.42, 0.12, 0.065, carbon)
-          box(0, j + 0.46, l * (d * 0.5 + 0.047), 0.35, 0.043, 0.023, steel)
-          for (let m = -0.35; m < 0.4; m += 0.233) box(l * w * 0.5, j + 0.38, d * m, 0.09, 0.38, 0.07, dark)
-          box(l * w * 0.5, j + 0.81, 0, 0.096, 0.06, 0.55, 0xd58432)
         }
-      }
-      box(0, n * 0.96, 0, w + 0.04, 0.047, d, ice, frost)
-    })
-  }
-  crate(-4.27, 1.03)
-  crate(-2.87, -9.2, 2)
-  crate(-4.62, -9.2)
-  crate(4.97, 5.75, 2)
-  crate(3.21, 5.75)
-  crate(8, 12.41)
-  crate(-15, -11.4, 2)
-  crate(-16.77, -11.4)
-  crate(12, 1, 1, 2, 1.5)
-  crate(-2.96, 15, 2)
-  // Abandoned evacuation coach, burnt out along one side.
-  local(7.84, -0.53, 0, () => {
-    block(0, 0, 2.6, 8.25, 2.95)
-    box(0, 1.26, 0, 2.53, 1.73, 8.19, 0xff7660, plate, 0, 1.5)
-    box(0, 2.22, 0, 2.54, 1.34, 8.04, 0x12202e)
-    box(0, 2.88, 0, 2.67, 0.22, 8.23, 0xcb3223)
-    box(0, 0.42, 0, 2.56, 0.12, 8.24, carbon)
-    box(0, 3.06, 0, 2.67, 0.19, 8.24, ice, frost, 0, 2)
-    box(0, 3.27, -1, 2, 0.32, 3.5, 0xa0b9ca, plate)
-    box(0, 2.19, 4.115, 2.4, 1.38, 0.05, 0x324760, plate)
-    for (let i of [-1, 1]) {
-      box(i * 1.275, 1.35, 0, 0.035, 0.16, 8.12, 0xffe8c1)
-      box(i * 1.275, 1.56, 0, 0.07, 0.07, 8.12, carbon)
-      box(i * 1.275, 2.44, 0, 0.055, 0.05, 8.12, dark)
-      for (let k = -4; k <= 4; k++) {
-        box(i * 1.28, 2.15, k, 0.064, 1.32, 0.084, carbon)
-        if (k === 4) continue
-        box(i * 1.278, 1.99, k + 0.5, 0.012, 0.81, 0.94, k % 3 ? 0x47638a : 0x28394a, plate)
-        box(i * 1.278, 2.63, k + 0.5, 0.012, 0.31, 0.94, 0x7592a9, plate)
-        if (k !== -1) box(i * 1.277, 1, k, 0.03, 0.91, 0.018, carbon)
-      }
-      for (let k of [-0.22, 0.22]) {
-        box(i * 1.31, 1.51, k, 0.043, 2.27, 0.45, carbon)
-        box(i * 1.34, 1.58, k, 0.024, 2.06, 0.385, 0x9caaba, plate)
-        box(i * 1.36, 1.87, k, 0.021, 1.24, 0.32, 0x151f29)
-        box(i * 1.38, 1.01, k, 0.043, 0.039, 0.24, 0xf6a942)
-      }
-      box(i * 1.35, 0.46, 0, 0.18, 0.1, 1, steel)
-      sign(i * 1.305, 0.97, 1.24, 1.16, 0.41, 'RESCUE', '#ede5cd', '', half * i)
-      for (let j = 0; j < 7; j++) box(i * 1.294, 0.63 + j * 0.062, -1.34, 0.04, 0.031, 1.1, dark)
-      box(i * 0.593, 2.16, 4.16, 1.127, 1.01, 0.04, 0x304960)
-      pipe(i * 0.97, 1.69, 4.21, i * 0.23, 2.01, 4.21, 0.026, carbon)
-      pipe(i * 1.2, 2.56, 4.08, i * 1.56, 2.56, 4.12, 0.035, dark)
-      box(i * 1.52, 2.34, 4.12, 0.18, 0.45, 0.12, carbon)
-      for (let k of [-2.7, 2.7]) {
-        pipe(i * 1.1, 0.58, k, i * 1.36, 0.58, k, 0.59, 0x141820, plain, 26)
-        pipe(i * 1.36, 0.58, k, i * 1.375, 0.58, k, 0.48, 0x282e37, plain, 24)
-        pipe(i * 1.375, 0.58, k, i * 1.38, 0.58, k, 0.42, carbon, plain, 24)
-        pipe(i * 1.38, 0.58, k, i * 1.39, 0.58, k, 0.34, steel, plain, 24)
-        pipe(i * 1.39, 0.58, k, i * 1.4, 0.58, k, 0.277, dark, plain, 20)
-        pipe(i * 1.4, 0.58, k, i * 1.43, 0.58, k, 0.145, steel, plain, 16)
-        for (let q = 0; q < 8; q++) {
-          const y = 0.58 + 0.22 * sin(q * 0.7854),
-            z = k + 0.22 * cos(q * 0.7854)
-          pipe(i * 1.4, y, z, i * 1.425, y, z, 0.035, 0x101725)
-        }
-      }
-      box(0, 0.5, i * 4.11, 2.6, 0.24, 0.13, dark)
-      box(i * 1, 0.83, 4.12, 0.33, 0.2, 0.08, 0xff9533, emissive)
-      glow(i, 0.83, 4.24, 0xff5222, 1.3)
-      sign(0, 1, i * 4.108, 1.65, 0.31, 'EVAC   //   09', '#efdcbd', '', i === 1 ? 0 : PI)
+        box(0, n * 0.96, 0, w + 0.04, 0.047, d, ice, frost)
+      })
     }
-    sign(0, 2.78, 4.173, 2.24, 0.26, '09  /  OUT OF SERVICE', '#ffc661', '#0d141a')
-    bank(-1, 4, 1.16, 0.5, 1.21)
-  })
-  // Supply stations use both a physical light and a marked location on the radar.
-  function station(x, z, a, id, label, color) {
-    local(x, z, a, () => {
-      block(0, 0, 1.77, 1.04, 1.29)
-      stations.push({ x, z, id, color })
-      box(0, 0.64, 0, 1.69, 1.22, 1, 0x97ada9, plate)
-      box(0, 1.18, 0, 1.81, 0.27, 1.1, carbon)
+    crate(-4.27, 1.03)
+    crate(-2.87, -9.2, 2)
+    crate(-4.62, -9.2)
+    crate(4.97, 5.75, 2)
+    crate(3.21, 5.75)
+    crate(8, 12.41)
+    crate(-15, -11.4, 2)
+    crate(-16.77, -11.4)
+    crate(12, 1, 1, 2, 1.5)
+    crate(-2.96, 15, 2)
+    // Abandoned evacuation coach, burnt out along one side.
+    local(7.84, -0.53, 0, () => {
+      block(0, 0, 2.6, 8.25, 2.95)
+      box(0, 1.26, 0, 2.53, 1.73, 8.19, 0xff7660, plate, 0, 1.5)
+      box(0, 2.22, 0, 2.54, 1.34, 8.04, 0x12202e)
+      box(0, 2.88, 0, 2.67, 0.22, 8.23, 0xcb3223)
+      box(0, 0.42, 0, 2.56, 0.12, 8.24, carbon)
+      box(0, 3.06, 0, 2.67, 0.19, 8.24, ice, frost, 0, 2)
+      box(0, 3.27, -1, 2, 0.32, 3.5, 0xa0b9ca, plate)
+      box(0, 2.19, 4.115, 2.4, 1.38, 0.05, 0x324760, plate)
       for (let i of [-1, 1]) {
-        box(0.66 * i, 0.61, 0, 0.17, 1.25, 1.07, dark)
-        box(0.66 * i, 0.65, 0.56, 0.05, 0.79, 0.05, color, emissive)
-        box(0, 1.23, 0.56 * i, 1.67, 0.056, 0.053, color, emissive)
-        sign(0, 0.63, 0.521 * i, 1.04, 0.36, label, color, '#09121b', i < 0 ? PI : 0)
+        box(i * 1.275, 1.35, 0, 0.035, 0.16, 8.12, 0xffe8c1)
+        box(i * 1.275, 1.56, 0, 0.07, 0.07, 8.12, carbon)
+        box(i * 1.275, 2.44, 0, 0.055, 0.05, 8.12, dark)
+        for (let k = -4; k <= 4; k++) {
+          box(i * 1.28, 2.15, k, 0.064, 1.32, 0.084, carbon)
+          if (k === 4) continue
+          box(i * 1.278, 1.99, k + 0.5, 0.012, 0.81, 0.94, k % 3 ? 0x47638a : 0x28394a, plate)
+          box(i * 1.278, 2.63, k + 0.5, 0.012, 0.31, 0.94, 0x7592a9, plate)
+          if (k !== -1) box(i * 1.277, 1, k, 0.03, 0.91, 0.018, carbon)
+        }
+        for (let k of [-0.22, 0.22]) {
+          box(i * 1.31, 1.51, k, 0.043, 2.27, 0.45, carbon)
+          box(i * 1.34, 1.58, k, 0.024, 2.06, 0.385, 0x9caaba, plate)
+          box(i * 1.36, 1.87, k, 0.021, 1.24, 0.32, 0x151f29)
+          box(i * 1.38, 1.01, k, 0.043, 0.039, 0.24, 0xf6a942)
+        }
+        box(i * 1.35, 0.46, 0, 0.18, 0.1, 1, steel)
+        sign(i * 1.305, 0.97, 1.24, 1.16, 0.41, 'RESCUE', '#ede5cd', '', half * i)
+        for (let j = 0; j < 7; j++) box(i * 1.294, 0.63 + j * 0.062, -1.34, 0.04, 0.031, 1.1, dark)
+        box(i * 0.593, 2.16, 4.16, 1.127, 1.01, 0.04, 0x304960)
+        pipe(i * 0.97, 1.69, 4.21, i * 0.23, 2.01, 4.21, 0.026, carbon)
+        pipe(i * 1.2, 2.56, 4.08, i * 1.56, 2.56, 4.12, 0.035, dark)
+        box(i * 1.52, 2.34, 4.12, 0.18, 0.45, 0.12, carbon)
+        for (let k of [-2.7, 2.7]) {
+          pipe(i * 1.1, 0.58, k, i * 1.36, 0.58, k, 0.59, 0x141820, plain, 26)
+          pipe(i * 1.36, 0.58, k, i * 1.375, 0.58, k, 0.48, 0x282e37, plain, 24)
+          pipe(i * 1.375, 0.58, k, i * 1.38, 0.58, k, 0.42, carbon, plain, 24)
+          pipe(i * 1.38, 0.58, k, i * 1.39, 0.58, k, 0.34, steel, plain, 24)
+          pipe(i * 1.39, 0.58, k, i * 1.4, 0.58, k, 0.277, dark, plain, 20)
+          pipe(i * 1.4, 0.58, k, i * 1.43, 0.58, k, 0.145, steel, plain, 16)
+          for (let q = 0; q < 8; q++) {
+            const y = 0.58 + 0.22 * sin(q * 0.7854),
+              z = k + 0.22 * cos(q * 0.7854)
+            pipe(i * 1.4, y, z, i * 1.425, y, z, 0.035, 0x101725)
+          }
+        }
+        box(0, 0.5, i * 4.11, 2.6, 0.24, 0.13, dark)
+        box(i * 1, 0.83, 4.12, 0.33, 0.2, 0.08, 0xff9533, emissive)
+        glow(i, 0.83, 4.24, 0xff5222, 1.3)
+        sign(0, 1, i * 4.108, 1.65, 0.31, 'EVAC   //   09', '#efdcbd', '', i === 1 ? 0 : PI)
       }
-      glow(0, 1.39, 0.34, color, 1.54)
+      sign(0, 2.78, 4.173, 2.24, 0.26, '09  /  OUT OF SERVICE', '#ffc661', '#0d141a')
+      bank(-1, 4, 1.16, 0.5, 1.21)
     })
-  }
-  station(-3.9, 6.45, 0.0, 'ammo', 'AMMO', '#60f3fd')
-  station(2.15, -7, 0, 'power', 'POWER', '#ff9441')
-  station(10.98, -4.76, half, 'shotgun', 'H–8', '#e5b2ff')
-  station(-10.35, -7.2, half, 'health', '+ MED +', '#5bffab')
-  function burn(x, z) {
-    block(x, z, 0.81, 0.81, 1.12)
-    pipe(x, 0.01, z, x, 1.14, z, 0.392, 0x732f20, plain, 18)
-    for (let y of [0.05, 0.4, 0.83, 1.13]) pipe(x, y - 0.04, z, x, y + 0.04, z, 0.405, dark, plain, 18)
-    pipe(x, 1.172, z, x, 1.19, z, 0.37, 0xffb042, emissive, 18)
-    const lamp = new T.PointLight(0xff4513, 21, 7, 1.55)
-    lamp.position.set(x, 1.57, z)
-    scene.add(lamp)
-    const flame = glow(x, 1.44, z, 0xff5a0b, 3.71)
-    const sparks = []
-    for (let i = 0; i < 17; i++) {
-      const s = glow(x, 1.35, z, i < 7 ? 0xff7822 : 0xffcb43, 0.6)
-      sparks.push(s)
+    // Supply stations use both a physical light and a marked location on the radar.
+    function station(x, z, a, id, label, color) {
+      local(x, z, a, () => {
+        block(0, 0, 1.77, 1.04, 1.29)
+        stations.push({ x, z, id, color })
+        box(0, 0.64, 0, 1.69, 1.22, 1, 0x97ada9, plate)
+        box(0, 1.18, 0, 1.81, 0.27, 1.1, carbon)
+        for (let i of [-1, 1]) {
+          box(0.66 * i, 0.61, 0, 0.17, 1.25, 1.07, dark)
+          box(0.66 * i, 0.65, 0.56, 0.05, 0.79, 0.05, color, emissive)
+          box(0, 1.23, 0.56 * i, 1.67, 0.056, 0.053, color, emissive)
+          sign(0, 0.63, 0.521 * i, 1.04, 0.36, label, color, '#09121b', i < 0 ? PI : 0)
+        }
+        glow(0, 1.39, 0.34, color, 1.54)
+      })
     }
-    fires.push({ x, z, lamp, flame, sparks })
+    station(-3.9, 6.45, 0.0, 'ammo', 'AMMO', '#60f3fd')
+    station(2.15, -7, 0, 'power', 'POWER', '#ff9441')
+    station(10.98, -4.76, half, 'shotgun', 'H–8', '#e5b2ff')
+    station(-10.35, -7.2, half, 'health', '+ MED +', '#5bffab')
+    function burn(x, z) {
+      block(x, z, 0.81, 0.81, 1.12)
+      pipe(x, 0.01, z, x, 1.14, z, 0.392, 0x732f20, plain, 18)
+      for (let y of [0.05, 0.4, 0.83, 1.13]) pipe(x, y - 0.04, z, x, y + 0.04, z, 0.405, dark, plain, 18)
+      pipe(x, 1.172, z, x, 1.19, z, 0.37, 0xffb042, emissive, 18)
+      const lamp = new T.PointLight(0xff4513, 21, 7, 1.55)
+      lamp.position.set(x, 1.57, z)
+      scene.add(lamp)
+      const flame = glow(x, 1.44, z, 0xff5a0b, 3.71)
+      const sparks = []
+      for (let i = 0; i < 17; i++) {
+        const s = glow(x, 1.35, z, i < 7 ? 0xff7822 : 0xffcb43, 0.6)
+        sparks.push(s)
+      }
+      fires.push({ x, z, lamp, flame, sparks })
+    }
+    burn(-4.29, -3.18)
+    burn(6.11, 2.31)
+    const blue = new T.PointLight(0x24b6ff, 10, 6)
+    blue.position.set(-3.95, 1.71, 6.7)
+    scene.add(blue)
   }
-  burn(-4.29, -3.18)
-  burn(6.11, 2.31)
-  const blue = new T.PointLight(0x24b6ff, 10, 6)
-  blue.position.set(-3.95, 1.71, 6.7)
-  scene.add(blue)
   // Ground graphics and baked contact occlusion
   road.repeat.set(6, 6)
   const floor = new T.Mesh(
@@ -530,9 +537,11 @@ export async function buildWorld(scene) {
   // Tracks expose slush gradually so the snow doesn't tile across the yard.
   floor.material.onBeforeCompile = shader => {
     shader.uniforms.powder = { value: powder }
-    shader.fragmentShader = 'uniform sampler2D powder;\n' + shader.fragmentShader.replace(
-      '#include <map_fragment>',
-      `
+    shader.fragmentShader =
+      'uniform sampler2D powder;\n' +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `
       vec2 uv0 = vMapUv;
       vec3 road = texture2D(map, uv0).rgb;
       float drift = texture2D(map, uv0.yx * .38 + .29).g;
@@ -542,7 +551,7 @@ export async function buildWorld(scene) {
       float snow = smoothstep(.126, .37, .82*road.g + drift*.63 + fresh.g*.085 - .19*track);
       diffuseColor.rgb = mix(road * .64, fresh * vec3(1.,.966,.89), snow);
       `
-    )
+      )
   }
   floor.rotation.x = -half
   floor.receiveShadow = true
@@ -550,7 +559,7 @@ export async function buildWorld(scene) {
   const paint = canvas(2048, 2048, c => {
     c.scale(2048 / 40, 2048 / 40)
     c.translate(20, 20)
-    c.globalAlpha = .26
+    c.globalAlpha = training ? 0 : 0.26
     c.fillStyle = '#c9ae70'
     for (let j of [-1, 1]) {
       c.fillRect(j * 2.35, -19, 0.09, 38)
@@ -603,7 +612,7 @@ export async function buildWorld(scene) {
     list.forEach(g => g.dispose())
   }
   batches.clear()
-  addWoodland(scene, boxes)
+  addWoodland(scene, boxes, training)
   const flakeGeo = new T.BufferGeometry(),
     positions = new Float32Array(2250 * 3)
   for (let i = 0; i < positions.length; i += 3) {
@@ -656,5 +665,5 @@ export async function buildWorld(scene) {
     ambient.intensity = lightning ? 2.54 : 1.85
     sky.material.color.setScalar(lightning ? 1.65 : 1)
   }
-  return { boxes, stations, surfaces, shade, shine, update, sun, daylight: true }
+  return { range, boxes, stations, surfaces, shade, shine, update, sun, daylight: true }
 }
