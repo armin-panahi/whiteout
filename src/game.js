@@ -80,7 +80,6 @@ const gates = [
   [12, -17],
   [-12, -15],
 ]
-const controls = ['rifle', 'pistol', 'shotgun']
 const mark2 = n => String(n).padStart(2, '0')
 
 export class Game {
@@ -237,7 +236,7 @@ export class Game {
       inspect: 0,
       kick: 0,
       ads: 0,
-      gun: 'rifle',
+      gun: 'pistol',
       switchTo: null,
       reload: 0,
       swapping: 0,
@@ -253,7 +252,7 @@ export class Game {
       grounded: true,
     })
     this.inventory = {}
-    for (const id of ['rifle', 'pistol']) this.equip(id)
+    this.equip('pistol')
     this.burst.intensity = 0
     if (saved) {
       for (const field of ['maxHealth', 'points', 'kills', 'heads', 'power', 'gun', 'grenades', 'usedRevive'])
@@ -274,7 +273,9 @@ export class Game {
     if (range) {
       range.reset()
       this.count = this.rangeHits = this.rangeShots = 0
-      this.equip('shotgun')
+      this.inventory = {}
+      for (const id of ['rifle', 'pistol', 'shotgun']) this.equip(id)
+      this.gun = 'rifle'
       set(
         'rangeKeys',
         this.input.touch ? 'بررسی سلاح با دکمهٔ بررسی' : 'بررسی سلاح  [ F ]    ·    تعویض  [ Q ]'
@@ -288,7 +289,7 @@ export class Game {
   }
   begin(continuing = false) {
     this.wave++
-    if (!continuing) this.grenades = min(4, this.grenades + 2)
+    if (!continuing && this.wave > 1) this.grenades = min(4, this.grenades + 2)
     if (this.wave > 1) this.saved = checkpoint(this.arena, snapshot(this))
     this.boss = null
     this.count = 4 + this.wave * 3
@@ -646,7 +647,7 @@ export class Game {
       const ids = Object.keys(this.inventory)
       this.change(ids[(ids.indexOf(this.gun) + 1) % ids.length])
     }
-    if (key.startsWith('Digit')) this.change(controls[Number(key.slice(-1)) - 1])
+    if (key.startsWith('Digit')) this.change(Object.keys(this.inventory)[Number(key.slice(-1)) - 1])
   }
   load() {
     const inv = this.inventory[this.gun]
@@ -660,10 +661,7 @@ export class Game {
   }
   change(id) {
     if (!id || this.gun === id || this.swapping || this.melee) return
-    if (!this.inventory[id]) {
-      this.tip('شاتگان را از صندوق بنفش بخر')
-      return
-    }
+    if (!this.inventory[id]) return
     this.reload = 0
     this.swapping = 0.001
     this.switchTo = id
@@ -779,7 +777,7 @@ export class Game {
     this.particles.instanceMatrix.needsUpdate = true
     if (this.particles.instanceColor) this.particles.instanceColor.needsUpdate = true
   }
-  hit(e, amount, head, point, bullet = false) {
+  hit(e, amount, head, point, bullet = false, knife = false) {
     if (e.hp <= 0) return
     const boss = e.kind === 'boss'
     const dead = (e.hp -= this.instant > 0 && !boss ? 1e6 : amount * (1 + this.power * 0.48)) <= 0
@@ -793,7 +791,7 @@ export class Game {
       this.kills++
       this.count--
       if (head) this.heads++
-      const reward = boss ? 1000 : (head ? 150 : 100) + (e.kind === 'brute' ? 100 : 0)
+      const reward = boss ? 1000 : (head ? 150 : knife ? 130 : 100) + (e.kind === 'brute' ? 100 : 0)
       this.points += reward
       if (this.perks.has('drain') && !this.ending) this.health = min(this.maxHealth, this.health + 6)
       if (head && this.perks.has('marksman')) {
@@ -801,7 +799,7 @@ export class Game {
         inv.rounds = min(guns[this.gun].mag, inv.rounds + 2)
       }
       this.scoreTimer = 0.92
-      set('bonus', (boss ? 'شکست نگهبان' : head ? 'هدشات' : 'کشتار') + '  +' + reward)
+      set('bonus', (boss ? 'شکست نگهبان' : head ? 'هدشات' : knife ? 'چاقو' : 'کشتار') + '  +' + reward)
       if (this.kills % 9 === 0) this.drop(e.pos)
     }
     if (bullet && this.perks.has('surge') && ++this.arcHits % 4 === 0) {
@@ -834,7 +832,7 @@ export class Game {
         )
       })
       .sort((a, b) => dist(a.pos, this.p) - dist(b.pos, this.p))[0]
-    if (t) this.hit(t, 125, false, t.pos.clone().add(vec(0, 1.3, 0)))
+    if (t) this.hit(t, 125, false, t.pos.clone().add(vec(0, 1.3, 0)), false, true)
   }
   throwGrenade() {
     if (this.throwTime || !this.grenades || this.melee || this.swapping || this.reload) return
@@ -1184,6 +1182,9 @@ export class Game {
     set('points', this.points.toLocaleString('en-US'))
     set('kills', this.kills)
     set('grenades', this.grenades)
+    $('throw').hidden = $('grenades').hidden = !this.grenades
+    $('fragIcon').toggleAttribute('hidden', !this.grenades)
+    $('change').hidden = Object.keys(this.inventory).length < 2
     set('hp', Math.ceil(this.health))
     set('wave', mark2(this.wave))
     set('ammo', mark2(inv.rounds))

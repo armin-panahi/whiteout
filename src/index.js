@@ -441,6 +441,7 @@ $('zoom').onclick = () => {
 }
 $('load').onclick = () => game.action('KeyR')
 $('throw').onclick = () => game.action('KeyG')
+$('knife').onclick = () => game.action('KeyV')
 $('use').onclick = () => game.action('KeyE')
 $('change').onclick = () => game.action('KeyQ')
 $('inspect').onclick = () => game.action('KeyF')

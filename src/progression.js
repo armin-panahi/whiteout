@@ -69,8 +69,7 @@ export function readCheckpoint(arena) {
       c.grenades > 4 ||
       !Array.isArray(c.perks) ||
       !c.perks.every(p => Object.hasOwn(perks, p)) ||
-      !c.inventory.rifle ||
-      !c.inventory.pistol ||
+      !c.inventory ||
       !Object.hasOwn(c.inventory, c.gun)
     )
       return null
