@@ -55,6 +55,18 @@ class Track {
     this.tone(at, 0.044, 235, 87, level * 0.48)
   }
 
+  // Short pressure impulse with a negative lobe. Keep the attack independent
+  // of pitch so the initial crack stays distinct during automatic fire.
+  pressure(at, width, level) {
+    const start = Math.round(at * this.rate)
+    const period = width * this.rate
+    const count = Math.min(Math.ceil(period * 9), this.data.length - start)
+    for (let i = 0; i < count; i++) {
+      const t = i / period
+      this.data[start + i] += level * (1 - t) * Math.exp(-t)
+    }
+  }
+
   render(ctx, level) {
     const buffer = ctx.createBuffer(1, this.data.length, this.rate)
     const out = buffer.getChannelData(0)
@@ -66,42 +78,55 @@ class Track {
 }
 
 const weapons = {
-  pistol: { length: 0.43, level: 0.64, echo: 0.094 },
-  rifle: { length: 0.32, level: 0.67, echo: 0.066 },
-  shotgun: { length: 0.79, level: 0.73, echo: 0.148 },
+  pistol: { length: 0.62, level: 0.63, echo: 0.094 },
+  rifle: { length: 0.7, level: 0.66, echo: 0.066 },
+  shotgun: { length: 0.99, level: 0.72, echo: 0.148 },
 }
 
 function shot(ctx, name) {
   const { length, level, echo } = weapons[name]
   const s = new Track(length)
-  const pitch = 1 + 0.045 * rand()
-  s.metal(0, 1570 * pitch, 0.38)
+  const pitch = 1 + 0.055 * rand()
+  s.metal(0, 1570 * pitch, 0.34)
   if (name === 'pistol') {
     // Sharp report, then the slide reaching both ends of its travel.
+    s.pressure(0.001, 0.00055 / pitch, 2.4)
+    s.pressure(0.005, 0.00125 / pitch, -1.75)
     s.noise(0.001, 0.042, 1850, 12200, 1.78, 0.00035)
     s.noise(0.002, 0.109, 320, 4600, 1.15)
-    s.tone(0.002, 0.093, 535, 142 * pitch, 1.11)
-    s.tone(0.006, 0.136, 179, 105 * pitch, 0.9)
+    s.tone(0.002, 0.058, 535, 142 * pitch, 0.72)
+    s.tone(0.006, 0.136, 179, 105 * pitch, 0.76)
     s.noise(0.009, 0.183, 142, 685, 0.85)
-    s.metal(0.029, 2280 * pitch, 0.45)
-    s.metal(0.095, 1290 * pitch, 0.51)
-    s.metal(0.265 + 0.038 * rand(), 3640 * pitch, 0.095)
+    s.noise(0.017, 0.12, 660, 7860, 0.64, 0.003)
+    s.metal(0.029, 2280 * pitch, 0.53)
+    s.noise(0.044, 0.083, 630, 4140, 0.51, 0.026, 3.6)
+    s.metal(0.088, 1290 * pitch, 0.63)
+    s.metal(0.094, 735 * pitch, 0.33)
   } else if (name === 'rifle') {
     // Keep the bolt and the low-mid bark inside one automatic fire cycle.
-    s.noise(0.001, 0.031, 1210, 10900, 1.47, 0.00025)
-    s.noise(0.002, 0.112, 580, 3860, 1.36)
-    s.tone(0.002, 0.08, 355, 188 * pitch, 0.86)
-    s.tone(0.004, 0.119, 162, 78 * pitch, 1.35)
-    s.noise(0.005, 0.154, 78, 510, 1.04)
-    s.noise(0.026, 0.062, 370, 2950, 0.44, 0.008)
-    s.metal(0.058, 880 * pitch, 0.41)
+    s.pressure(0.001, 0.00072 / pitch, 2.65)
+    s.pressure(0.004, 0.00153 / pitch, -1.96)
+    s.noise(0.001, 0.045, 1210, 10900, 1.71, 0.00025)
+    s.noise(0.002, 0.124, 580, 3860, 1.45)
+    s.tone(0.002, 0.066, 355, 188 * pitch, 0.67)
+    s.tone(0.004, 0.127, 162, 78 * pitch, 1.13)
+    s.noise(0.005, 0.171, 78, 510, 1.07)
+    s.noise(0.019 + 0.002 * rand(), 0.103, 440, 6880, 0.92, 0.002)
+    s.metal(0.032, 1870 * pitch, 0.34)
+    s.noise(0.035, 0.052, 370, 2950, 0.62, 0.008)
+    s.metal(0.059, 880 * pitch, 0.49)
+    s.metal(0.066, 2040 * pitch, 0.24)
   } else {
     // Broad blast and much slower pressure decay. Time both clacks to the pump.
+    s.pressure(0.001, 0.00114 / pitch, 2.46)
+    s.pressure(0.006, 0.00219 / pitch, -1.84)
     s.noise(0.001, 0.089, 910, 9900, 1.56, 0.0005)
     s.noise(0.004, 0.225, 160, 2770, 1.32)
-    s.tone(0.002, 0.172, 216, 72 * pitch, 1.44)
+    s.tone(0.002, 0.172, 216, 72 * pitch, 1.21)
     s.tone(0.017, 0.31, 95, 51 * pitch, 0.97, 0.007)
     s.noise(0.012, 0.38, 45, 445, 1.3, 0.006)
+    s.noise(0.024, 0.254, 425, 5420, 0.79, 0.004)
+    s.noise(0.053, 0.213, 80, 3130, 0.71, 0.008)
     s.noise(0.152, 0.176, 340, 3920, 0.42, 0.057, 3.1)
     s.metal(0.25, 1150 * pitch, 0.74)
     s.noise(0.322, 0.163, 540, 4840, 0.48, 0.081, 2.9)
@@ -113,19 +138,30 @@ function shot(ctx, name) {
   const buffer = ctx.createBuffer(2, s.data.length, RATE)
   const early = echo * (0.74 + 0.1 * rand())
   const late = echo * (1.51 + 0.17 * rand())
+  const bounce = 0.38 + 0.032 * rand()
   for (let c = 0; c < 2; c++) {
     const side = c ? 1 : -1
     const a = Math.round((early + side * 0.003) * RATE)
     const b = Math.round((late - side * 0.007) * RATE)
     const out = buffer.getChannelData(c)
+    // Independent high and low bands diffuse after the first wall returns.
+    // Damp the high end faster to leave a distant rumble in the last frame.
+    const air = new Track(length)
+    air.noise(early, length * 0.63, 490, 5100, 0.32, 0.022)
+    air.noise(late, length - late, 59, 1290, 0.34, 0.034)
+    if (name !== 'shotgun') {
+      const ring = c ? 0.11 : 0.048
+      air.metal(bounce, 3070 * pitch, ring)
+      air.metal(bounce + 0.082, 3740 * pitch, ring * 0.44)
+    }
     const end = Math.floor(RATE * echo)
     let wall = 0,
       distant = 0
     for (let i = 0; i < out.length; i++) {
       wall += 0.31 * ((i >= a && i < a + end ? s.data[i - a] : 0) - wall)
       distant += 0.13 * ((i >= b && i < b + end ? s.data[i - b] : 0) - distant)
-      const sample = s.data[i] + wall * (0.16 - side * 0.035) + distant * (0.1 + side * 0.028)
-      out[i] = Math.tanh(sample) * level
+      const sample = s.data[i] + wall * (0.21 - side * 0.05) + distant * (0.14 + side * 0.032)
+      out[i] = Math.tanh(sample + air.data[i]) * level * Math.min(1, (out.length - 1 - i) / 120)
     }
   }
   return buffer
@@ -250,6 +286,15 @@ function* buildBank(ctx, bank) {
       }
     })
   }
+  add('inspect', 0.55, 0.51, s => {
+    // Glove rub, fabric movement and the slight rattle of the sling mount.
+    s.noise(0, 0.31, 180, 2240, 0.43, 0.061, 3.8)
+    s.noise(0.039, 0.27, 1490, 10500, 0.23, 0.043, 4)
+    s.metal(0.128, 1040, 0.33)
+    s.metal(0.149, 2170, 0.21)
+    s.noise(0.208, 0.34, 290, 4200, 0.44, 0.083, 4.1)
+    s.metal(0.327, 791, 0.32)
+  })
   add('reload', 0.99, 0.58, s => {
     s.metal(0, 1420, 0.84)
     s.noise(0.045, 0.18, 420, 3900, 0.47, 0.023)
