@@ -197,6 +197,14 @@
       <div id="round"></div>
       <div id="bonus" dir="rtl"></div>
       <div id="hint" dir="rtl"></div>
+      <div id="mystery" dir="rtl" hidden>
+        <b aria-hidden="true">?</b>
+        <div>
+          <strong id="boxName" dir="auto"></strong>
+          <span id="boxAction"></span>
+        </div>
+        <i id="boxBar"></i>
+      </div>
       <div id="action" dir="rtl"></div>
       <div id="touch">
         <div id="stick"><i></i></div>
@@ -298,6 +306,11 @@
           <button class="return primary">بازگشت</button>
         </div>
         <div id="help" hidden>
+          <p>
+            روی رادار دنبال علامت سؤال طلایی بگرد. کنار جعبه با E یا «خرید» ۹۵۰ امتیاز خرج کن. بعد از قرعه،
+            ۱۰ ثانیه وقت داری با E یا «بردار» سلاح را بگیری. اگر دو سلاح داری، جایزه جای سلاحی را می‌گیرد
+            که در دست داری.
+          </p>
           <p>موج اول را با کلت و چاقو شروع می‌کنی. برای ضربه از نزدیک V یا دکمهٔ چاقو را بزن. از موج دوم نارنجک می‌گیری.</p>
           <p>
             در پایان موج‌های فرد یک توانایی انتخاب کن. هر پنج موج، نگهبان زره‌پوش به میدان می‌آید. قبل از
@@ -337,7 +350,7 @@
               <kbd>G</kbd>
             </label>
             <label>
-              خرید کنار صندوق
+              خرید یا برداشتن جایزه
               <kbd>E</kbd>
             </label>
             <label>

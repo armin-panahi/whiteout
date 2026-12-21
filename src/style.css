@@ -593,6 +593,51 @@ i:nth-child(4) {
   padding: 0.25em 0.9em;
   border-bottom: 2px solid #8ebecd;
 }
+#mystery {
+  position: absolute;
+  bottom: 16%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 0.85em;
+  min-width: 15em;
+  padding: 0.55em 1em 0.65em;
+  background: linear-gradient(110deg, #342512f5, #090e13ee 58%);
+  border: 1px solid #ffcd7070;
+  pointer-events: none;
+}
+#mystery b {
+  font: 700 1.8em Barlow;
+  color: #251903;
+  text-shadow: none;
+  background: #ffce63;
+  clip-path: polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);
+  padding: 0 0.36em;
+}
+#mystery div {
+  flex: 1;
+  text-align: center;
+}
+#boxName {
+  display: block;
+  font-size: 1.14em;
+  color: #ffda86;
+}
+#boxAction {
+  font-size: 0.9em;
+}
+#boxBar {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: #ffcd69;
+  transform-origin: left;
+}
+#mystery[data-phase="ready"] {
+  border-color: #ffcd69;
+}
 #hint:empty,
 #action:empty,
 .mobileHelp,
@@ -701,7 +746,7 @@ i:nth-child(4) {
   }
   #knife {
     right: calc(6% + 6em);
-    bottom: calc(22% - 4.4em);
+    bottom: max(2%, calc(22% - 4.4em));
   }
   #change {
     right: calc(6% + 6em);
@@ -718,8 +763,18 @@ i:nth-child(4) {
     height: 2.8em;
   }
   #use {
-    left: 45%;
+    left: calc(50% - 1.95em);
     bottom: 10%;
+  }
+  #mystery {
+    top: 19%;
+    bottom: auto;
+    font-size: max(11px, .9em);
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  #knife {
+    right: calc(6% + 7.8em);
   }
 }
 /* Map selection and the intermission share the red brush / steel palette. */

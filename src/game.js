@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { guns } from './arsenal.js'
+import { createCache } from './cache-model.js'
+import { MysteryBox, claimTime, cost as boxCost, takeWeapon } from './mystery.js'
 import { Arms } from './arms.js'
 import { Optics } from './optics.js'
 import { Recoil, nextShotDelay, pelletOffset } from './gunplay.js'
@@ -113,6 +115,14 @@ export class Game {
     if (!this.maps.has(arena)) {
       const scene = new T.Scene()
       const world = await (arena === 'harbor' ? buildHarbor(scene) : buildWorld(scene, arena === 'range'))
+      if (!world.range) {
+        const bounds = { x: 2.45, z: 7.55, w: 1.85, h: 0.96, d: 0.95 }
+        const { x, z, w, h, d } = bounds
+        world.cache = createCache(scene, x, z)
+        world.stations.push(world.cache)
+        world.boxes.push(bounds)
+        world.surfaces.add(new T.BoxGeometry(w, h, d).translate(x, h / 2, z), 'metal')
+      }
       const nav = new Navigation(world.boxes)
       const hulls = world.boxes.map(
         ({ x, z, w, d, h }) => new T.Box3(vec(x - w / 2, 0, z - d / 2), vec(x + w / 2, h, z + d / 2))
@@ -159,6 +169,8 @@ export class Game {
   reset(saved = null) {
     this.clearActors()
     this.fx.reset()
+    this.box = new MysteryBox(saved?.box)
+    this.introducedBox = !!saved?.box
     this.impacts.reset()
     this.tracer = null
     this.extraction.reset()
@@ -520,6 +532,16 @@ export class Game {
   }
   supplies(dt) {
     this.near = this.world.stations.find(s => dist(s, this.p) < 2.35)
+    if (this.world.cache) {
+      const cue = this.box.step(dt)
+      if (cue) this.audio.play(cue)
+      if (cue === 'boxClose') this.tip('زمان دریافت سلاح تمام شد')
+      if (!this.introducedBox && this.points >= boxCost && !this.tipTimer) {
+        this.introducedBox = true
+        this.tip('جعبهٔ شانسی آماده است · علامت سؤال طلایی روی رادار', 3)
+      }
+      this.world.cache.update(dt, this.box.phase, this.box.preview, this.p)
+    }
     this.drops = this.drops.filter(({ mesh, life }, i) => {
       this.drops[i].life -= dt
       mesh.rotation.y += dt * 2
@@ -546,6 +568,7 @@ export class Game {
     for (const id in this.inventory) this.inventory[id].stock = guns[id].reserve
   }
   offer(id) {
+    if (id === 'shotgun' && this.box.weapon) return ['اول جعبهٔ شانسی را بررسی کن', 0]
     if (
       (id === 'shotgun' && this.inventory.shotgun) ||
       (id === 'health' && this.maxHealth === 150) ||
@@ -558,10 +581,27 @@ export class Game {
     )
       return ['مهمات کامل است', 0]
     if (id === 'power') return [shops.power[0], shops.power[1] + this.power * 600]
+    if (id === 'shotgun' && Object.keys(this.inventory).length >= 2)
+      return ['شاتگان به‌جای ' + guns[this.gun].name, shops.shotgun[1]]
     return shops[id]
+  }
+  useBox() {
+    if (this.box.phase === 'rolling') return
+    if (this.box.phase === 'ready') {
+      if (!this.box.claim(this)) return this.tip('لحظه‌ای صبر کن')
+      this.audio.play('buy')
+      this.tip('دریافت شد  ·  ' + guns[this.gun].name)
+    } else if (this.box.open(this)) {
+      this.introducedBox = true
+      this.audio.play('boxOpen')
+    } else {
+      this.audio.play('fail')
+      this.tip(fa(boxCost - this.points) + ' امتیاز کم داری')
+    }
   }
   buy() {
     if (!this.near) return
+    if (this.near.id === 'box') return this.useBox()
     const { id } = this.near,
       [, cost] = this.offer(id)
     if (!cost) return
@@ -570,12 +610,9 @@ export class Game {
       this.audio.play('fail')
       return
     }
+    if (id === 'shotgun' && !takeWeapon(this, id)) return this.tip('لحظه‌ای صبر کن')
     this.points -= cost
     if (id === 'ammo') this.restock()
-    if (id === 'shotgun') {
-      this.equip(id)
-      this.change(id)
-    }
     if (id === 'health') this.maxHealth = this.health = 150
     if (id === 'power') this.power++
     this.audio.play('buy')
@@ -1065,10 +1102,30 @@ export class Game {
       c.strokeRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d)
     }
     for (const s of this.world.stations) {
+      if (s.id === 'box') continue
       c.fillStyle = s.color
       c.fillRect(s.x - 0.78, s.z - 0.78, 1.56, 1.56)
     }
     c.restore()
+    if (this.world.cache) {
+      const box = this.world.cache
+      const dx = box.x - this.p.x,
+        dz = box.z - this.p.z
+      const distance = max(0.01, hypot(dx, dz))
+      const k = clamp(distance * 7, 31, 134) / distance
+      c.save()
+      c.translate(dx * k, dz * k)
+      c.rotate(-this.yaw)
+      c.beginPath()
+      c.arc(0, 0, 13, 0, 2 * PI)
+      c.fillStyle = box.color
+      c.fill()
+      c.fillStyle = '#151821'
+      c.font = 'bold 23px Arial'
+      c.textAlign = 'center'
+      c.fillText('?', 0, 8)
+      c.restore()
+    }
     if (this.exitOpen) {
       const dx = -this.p.x,
         dz = -12 - this.p.z,
@@ -1114,6 +1171,32 @@ export class Game {
     c.lineTo(-12, 13)
     c.fill()
     c.restore()
+  }
+  boxHud() {
+    const { phase, remaining, preview } = this.box
+    const near = this.near?.id === 'box'
+    const panel = $('mystery')
+    panel.hidden = !near && phase === 'idle'
+    set('use', near && phase === 'ready' ? 'بردار' : 'خرید')
+    if (panel.hidden) return
+    if (panel.dataset.phase !== phase) panel.dataset.phase = phase
+    const key = this.input.touch ? '' : '[ E ]  '
+    let title = 'جعبهٔ شانسی'
+    let detail = key + 'باز کن  ·  ' + fa(boxCost) + ' امتیاز'
+    if (phase === 'rolling') {
+      title = guns[preview].name
+      detail = 'در حال انتخاب سلاح…'
+    } else if (phase === 'ready') {
+      title = guns[preview].name + '   ·   ' + fa(Math.ceil(remaining)) + ' ثانیه'
+      const full = Object.keys(this.inventory).length >= 2
+      detail = near
+        ? key + (full ? 'جایگزین ' + guns[this.gun].name : 'سلاح را بردار')
+        : 'برای برداشتن سلاح به جعبه برگرد'
+    }
+    set('boxName', title)
+    set('boxAction', detail)
+    const progress = phase === 'idle' ? min(1, this.points / boxCost) : min(1, remaining / claimTime)
+    $('boxBar').style.transform = 'scaleX(' + progress + ')'
   }
   hud() {
     const inv = this.inventory[this.gun]
@@ -1192,7 +1275,8 @@ export class Game {
     $('bonus').style.opacity = clamp(this.scoreTimer * 2.5)
     $('bonus').style.top = 43 + this.scoreTimer * 4 + '%'
     let hint = ''
-    if (this.near) {
+    this.boxHud()
+    if (this.near && this.near.id !== 'box') {
       const [label, cost] = this.offer(this.near.id)
       hint =
         label +
@@ -1202,7 +1286,7 @@ export class Game {
       $('hint').style.borderColor = this.near.color
     }
     set('hint', hint)
-    $('use').hidden = !this.near
+    $('use').hidden = !this.near || (this.near.id === 'box' && this.box.phase === 'rolling')
     if (this.tipTimer <= 0)
       set(
         'action',

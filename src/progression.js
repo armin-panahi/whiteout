@@ -1,4 +1,5 @@
 import { guns } from './arsenal.js'
+import { validOffer } from './mystery.js'
 
 // Between-wave rewards persist for a single run. On disk we only store data,
 // never renderer objects, input state or the live enemy simulation.
@@ -43,6 +44,7 @@ export function snapshot(game) {
     instant: game.instant,
     arcHits: game.arcHits % 4,
     inventory: JSON.parse(JSON.stringify(inventory)),
+    ...(game.box?.weapon && { box: { weapon: game.box.weapon, remaining: game.box.remaining } }),
     perks: [...game.perks],
   }
 }
@@ -72,6 +74,8 @@ export function readCheckpoint(arena) {
       !Array.isArray(c.perks) ||
       !c.perks.every(p => Object.hasOwn(perks, p)) ||
       !c.inventory ||
+      Object.keys(c.inventory).length > 3 ||
+      (c.box != null && !validOffer(c.box, c.inventory)) ||
       !Object.hasOwn(c.inventory, c.gun)
     )
       return null

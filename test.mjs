@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import './navigation.test.mjs'
 import './gunplay.test.mjs'
+import './mystery.test.mjs'
 import harborSave from './progression.test.mjs'
 
 const browser = await chromium.launch({
@@ -85,6 +86,55 @@ try {
   await page.keyboard.press('p')
   await page.click('#pause .quit')
   await page.waitForSelector('#front:visible')
+  // Restore a pistol-only run and approach the real box using movement keys.
+  await page.evaluate(saved => {
+    localStorage.setItem(
+      'whiteout-run-v1-alpine',
+      JSON.stringify({
+        ...saved,
+        wave: 2,
+        points: 950,
+        gun: 'pistol',
+        power: 0,
+        perks: [],
+        inventory: { pistol: saved.inventory.pistol },
+      })
+    )
+  }, harborSave)
+  await page.click('#start')
+  await expectText('wave', '02')
+  await page.keyboard.down('d')
+  await page.keyboard.down('w')
+  await page.waitForSelector('#mystery:visible')
+  await page.keyboard.up('d')
+  await page.keyboard.up('w')
+  await page.keyboard.press('e')
+  await expectText('points', '0')
+  await page.keyboard.press('e')
+  await expectText('name', 'P15')
+  await page.waitForSelector('#mystery[data-phase=ready]')
+  const prize = (await page.textContent('#boxName')).split('·')[0].trim()
+  await page.keyboard.press('e')
+  await expectText('name', prize)
+  await expectText('points', '0')
+  await page.keyboard.press('p')
+  await page.click('#pause .quit')
+  // A prize pending at a wave boundary keeps its identity and price on reload.
+  await page.evaluate(() => {
+    const slot = 'whiteout-run-v1-alpine'
+    const saved = JSON.parse(localStorage.getItem(slot))
+    saved.points = 0
+    saved.box = { weapon: 'plasma', remaining: 9 }
+    localStorage.setItem(slot, JSON.stringify(saved))
+  })
+  await page.click('#start')
+  await page.waitForSelector('#mystery[data-phase=ready]:visible')
+  assert.match(await page.textContent('#boxName'), /Aurora/)
+  await expectText('points', '0')
+  await expectText('name', 'P15')
+  await page.keyboard.press('p')
+  await page.click('#pause .quit')
+  console.log('Pistol-only checkpoint, paid roll, claim and equipped reward passed.')
   await page.click('#front [data-panel=settings]')
   await page.selectOption('#optic', 'reflex')
   await page.click('#back')
@@ -113,7 +163,13 @@ try {
   await page.mouse.up({ button: 'right' })
   await page.keyboard.press('3')
   await expectText('name', 'H-8')
-  for (const [key, weapon] of [['4', 'V-40'], ['5', 'Atlas 75'], ['6', 'Frostline'], ['7', 'Iron Six'], ['8', 'Aurora']]) {
+  for (const [key, weapon] of [
+    ['4', 'V-40'],
+    ['5', 'Atlas 75'],
+    ['6', 'Frostline'],
+    ['7', 'Iron Six'],
+    ['8', 'Aurora'],
+  ]) {
     await page.waitForFunction(() => document.getElementById('cross').style.opacity === '1')
     await page.keyboard.press(key)
     await expectText('name', weapon)
