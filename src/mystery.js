@@ -81,6 +81,7 @@ export class MysteryBox {
 // Replace in place so number keys stay stable. Legacy saves with three
 // occupied slots retain their third slot without gaining any new ones.
 export function takeWeapon(player, id) {
+  if (player.forgeTime) return false
   if (player.melee || player.swapping || player.throwTime || Object.hasOwn(player.inventory, id)) return false
   const slots = Object.entries(player.inventory)
   const index = slots.length < 2 ? slots.length : slots.findIndex(([key]) => key === player.gun)

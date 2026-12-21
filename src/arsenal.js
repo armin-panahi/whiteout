@@ -71,6 +71,7 @@ export const guns = {
   },
   plasma: {
     name: 'Aurora',
+    arcDamage: 145,
     mag: 20,
     reserve: 100,
     dmg: 285,
@@ -79,4 +80,32 @@ export const guns = {
     spread: 0.003,
     recoil: 0.017,
   },
+}
+
+// Only an inventory entry owns the upgrade. Replacing a gun and finding
+// another of the same type must never carry the upgrade over.
+const forgeNames = {
+  pistol: 'Ember',
+  rifle: 'Tempest',
+  shotgun: 'Hellstorm',
+  smg: 'Frenzy',
+  lmg: 'Avalanche',
+  sniper: 'Eclipse',
+  revolver: 'Red Six',
+  plasma: 'Supernova',
+}
+const upgraded = {}
+for (const [id, base] of Object.entries(guns)) {
+  upgraded[id] = {
+    ...base,
+    name: forgeNames[id],
+    dmg: base.dmg * 2,
+    ...(base.arcDamage && { arcDamage: base.arcDamage * 2 }),
+    mag: Math.ceil(base.mag * 1.5),
+    reserve: Math.ceil(base.reserve * 1.5),
+  }
+}
+
+export function weaponStats(id, entry) {
+  return entry.forged ? upgraded[id] : guns[id]
 }

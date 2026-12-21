@@ -3,6 +3,7 @@ import { chromium } from 'playwright'
 import './navigation.test.mjs'
 import './gunplay.test.mjs'
 import './mystery.test.mjs'
+import './forge.test.mjs'
 import harborSave from './progression.test.mjs'
 
 const browser = await chromium.launch({

@@ -1,4 +1,5 @@
-import { guns } from './arsenal.js'
+import { guns, weaponStats } from './arsenal.js'
+import { forgeDuration } from './forge.js'
 import { validOffer } from './mystery.js'
 
 // Between-wave rewards persist for a single run. On disk we only store data,
@@ -44,6 +45,7 @@ export function snapshot(game) {
     instant: game.instant,
     arcHits: game.arcHits % 4,
     inventory: JSON.parse(JSON.stringify(inventory)),
+    ...(game.forgeTime && { forgeTime: game.forgeTime }),
     ...(game.box?.weapon && { box: { weapon: game.box.weapon, remaining: game.box.remaining } }),
     perks: [...game.perks],
   }
@@ -81,8 +83,18 @@ export function readCheckpoint(arena) {
       return null
     for (const [key, a] of Object.entries(c.inventory)) {
       if (!Object.hasOwn(guns, key) || !valid(a.rounds) || !valid(a.stock)) return null
-      if (a.rounds > guns[key].mag || a.stock > guns[key].reserve) return null
+      if (a.forged !== undefined && typeof a.forged !== 'boolean') return null
+      const stats = weaponStats(key, a)
+      if (a.rounds > stats.mag || a.stock > stats.reserve) return null
     }
+    if (
+      c.forgeTime !== undefined &&
+      (!Number.isFinite(c.forgeTime) ||
+        c.forgeTime <= 0 ||
+        c.forgeTime > forgeDuration ||
+        c.inventory[c.gun].forged)
+    )
+      return null
     return c
   } catch {
     return null

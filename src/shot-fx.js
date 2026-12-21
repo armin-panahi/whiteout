@@ -115,15 +115,15 @@ export class ShotFX {
     }
   }
 
-  trace(muzzle, end, plasma) {
+  trace(muzzle, end, plasma, forged) {
     const distance = end.distanceTo(muzzle)
     if (distance < 1) return
     // Let the muzzle flare hide the start. Only a brief segment is luminous.
-    this.trail.material.color.setHex(plasma ? 0x4efcff : 0xffc06d)
+    this.trail.material.color.setHex(forged ? 0xff3264 : plasma ? 0x4efcff : 0xffc06d)
     const length = plasma ? distance - 0.13 : Math.min(3.2, distance * 0.78)
     pose.position.lerpVectors(muzzle, end, (0.13 + length * 0.5) / distance)
     pose.quaternion.setFromUnitVectors(up, pose.scale.subVectors(end, muzzle).normalize())
-    const width = plasma ? 7 : 1
+    const width = plasma ? 7 : forged ? 3 : 1
     pose.scale.set(width, length, width)
     pose.updateMatrix()
     this.trail.setMatrixAt(0, pose.matrix)

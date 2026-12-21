@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { guns } from './arsenal.js'
+import { guns, weaponStats } from './arsenal.js'
+import { advanceForge, forgeDuration } from './forge.js'
 import { createCache } from './cache-model.js'
 import { MysteryBox, claimTime, cost as boxCost, takeWeapon } from './mystery.js'
 import { Arms } from './arms.js'
@@ -170,6 +171,7 @@ export class Game {
     this.clearActors()
     this.fx.reset()
     this.box = new MysteryBox(saved?.box)
+    this.forgeTime = saved?.forgeTime ?? 0
     this.introducedBox = !!saved?.box
     this.impacts.reset()
     this.tracer = null
@@ -267,6 +269,9 @@ export class Game {
   }
   equip(id) {
     this.inventory[id] = { rounds: guns[id].mag, stock: guns[id].reserve }
+  }
+  get weapon() {
+    return weaponStats(this.gun, this.inventory[this.gun])
   }
   begin(continuing = false) {
     this.wave++
@@ -565,7 +570,7 @@ export class Game {
     })
   }
   restock() {
-    for (const id in this.inventory) this.inventory[id].stock = guns[id].reserve
+    for (const [id, entry] of Object.entries(this.inventory)) entry.stock = weaponStats(id, entry).reserve
   }
   offer(id) {
     if (id === 'shotgun' && this.box.weapon) return ['اول جعبهٔ شانسی را بررسی کن', 0]
@@ -577,12 +582,12 @@ export class Game {
       return ['خریداری شد', 0]
     if (
       id === 'ammo' &&
-      Object.keys(this.inventory).every(id => this.inventory[id].stock === guns[id].reserve)
+      Object.entries(this.inventory).every(([id, entry]) => entry.stock === weaponStats(id, entry).reserve)
     )
       return ['مهمات کامل است', 0]
     if (id === 'power') return [shops.power[0], shops.power[1] + this.power * 600]
     if (id === 'shotgun' && Object.keys(this.inventory).length >= 2)
-      return ['شاتگان به‌جای ' + guns[this.gun].name, shops.shotgun[1]]
+      return ['شاتگان به‌جای ' + this.weapon.name, shops.shotgun[1]]
     return shops[id]
   }
   useBox() {
@@ -623,6 +628,7 @@ export class Game {
     this.tipTimer = t
   }
   action(key) {
+    if (this.forgeTime && key !== 'KeyV' && key !== 'Space') return
     if (key === 'KeyF') {
       if (this.inspect) this.inspect = 0
       else if (!(
@@ -657,7 +663,7 @@ export class Game {
   }
   load() {
     const inv = this.inventory[this.gun]
-    if (this.swapping || this.reload || this.melee || inv.rounds === guns[this.gun].mag) return
+    if (this.swapping || this.reload || this.melee || inv.rounds === this.weapon.mag) return
     if (!inv.stock) {
       this.tip('مهمات نداری')
       return
@@ -692,7 +698,7 @@ export class Game {
         forward > 0.1 &&
         (k.has('ShiftLeft') || k.has('ShiftRight') || i.forward > 0.84) &&
         !(i.fire || i.aim || this.reload || this.melee)
-    const aim = i.aim && !(this.reload || this.swapping || this.melee || this.throwTime)
+    const aim = i.aim && !(this.forgeTime || this.reload || this.swapping || this.melee || this.throwTime)
     this.ads = mix(this.ads, aim ? 1 : 0, aim ? (this.scoped ? 13 : 18) : 20, dt)
     this.sprint = mix(this.sprint, run ? 1 : 0, 10, dt)
     this.walk = mix(this.walk, min(1, len), 11, dt)
@@ -803,7 +809,7 @@ export class Game {
       if (this.perks.has('drain') && !this.ending) this.health = min(this.maxHealth, this.health + 6)
       if (head && this.perks.has('marksman')) {
         const inv = this.inventory[this.gun]
-        inv.rounds = min(guns[this.gun].mag, inv.rounds + 2)
+        inv.rounds = min(this.weapon.mag, inv.rounds + 2)
       }
       this.scoreTimer = 0.92
       set('bonus', (boss ? 'شکست نگهبان' : head ? 'هدشات' : knife ? 'چاقو' : 'کشتار') + '  +' + reward)
@@ -825,7 +831,7 @@ export class Game {
       if (nearby.length) {
         this.fx.arc(point, nearby)
         this.audio.play('shockwave', 0, 0.23)
-        const arcDamage = (plasma ? 145 : 0) + (surge ? 94 : 0)
+        const arcDamage = (plasma ? this.weapon.arcDamage : 0) + (surge ? 94 : 0)
         for (const v of nearby) this.hit(v, arcDamage, false, v.pos.clone().add(vec(0, 1, 0)))
       }
     }
@@ -1002,8 +1008,9 @@ export class Game {
     this.recoil.fire(spec.recoil, this.ads, this.opts.shake, random() * 2 - 1)
     this.kick = 1
     this.arms.fire()
-    this.audio.play(this.gun)
-    this.burst.color.setHex(this.gun === 'plasma' ? 0x4efcff : 0xff9944)
+    const forged = this.inventory[this.gun].forged
+    this.audio.play(forged ? 'forged-' + this.gun : this.gun)
+    this.burst.color.setHex(forged ? 0xff1746 : this.gun === 'plasma' ? 0x4efcff : 0xff9944)
     // One confirmation per trigger pull, including multi-target shotgun hits.
     if (connected) this.audio.play(this.world.range ? 'plate' : critical ? 'critical' : 'hit')
     if (this.inventory[this.gun].rounds === Math.floor(spec.mag / 4)) this.audio.play('lowAmmo')
@@ -1030,6 +1037,14 @@ export class Game {
     this.shot = max(0, this.shot - dt)
     this.kick = mix(this.kick, 0, 14, dt)
     this.burst.intensity = max(0, this.burst.intensity - 240 * dt)
+    if (this.forgeTime) {
+      this.input.tap = false
+      if (advanceForge(this, dt)) {
+        this.audio.play('forgeReady')
+        this.tip(this.weapon.name + '  ·  ارتقا کامل شد', 2)
+        if (!this.melee) this.swapping = 0.5
+      }
+    }
     if (this.swapping) {
       this.swapping += dt / (0.42 * (this.perks.has('quick') ? 0.65 : 1))
       if (this.swapping >= 0.5 && this.switchTo) {
@@ -1047,7 +1062,8 @@ export class Game {
       if (this.melee >= 1) this.melee = 0
       return
     }
-    const spec = guns[this.gun],
+    if (this.forgeTime) return
+    const spec = this.weapon,
       inv = this.inventory[this.gun]
     if (this.reload) {
       this.reload += dt / (spec.reload * (this.perks.has('quick') ? 0.65 : 1))
@@ -1190,7 +1206,7 @@ export class Game {
       title = guns[preview].name + '   ·   ' + fa(Math.ceil(remaining)) + ' ثانیه'
       const full = Object.keys(this.inventory).length >= 2
       detail = near
-        ? key + (full ? 'جایگزین ' + guns[this.gun].name : 'سلاح را بردار')
+        ? key + (full ? 'جایگزین ' + this.weapon.name : 'سلاح را بردار')
         : 'برای برداشتن سلاح به جعبه برگرد'
     }
     set('boxName', title)
@@ -1246,7 +1262,8 @@ export class Game {
     set('wave', mark2(this.wave))
     set('ammo', mark2(inv.rounds))
     set('reserve', this.world.range ? '∞' : inv.stock)
-    set('name', guns[this.gun].name + (this.power ? '  +' + this.power : ''))
+    set('name', this.weapon.name + (this.power ? '  +' + this.power : ''))
+    $('name').classList.toggle('forged', !!inv.forged)
     set(
       'left',
       this.intermission
@@ -1255,14 +1272,16 @@ export class Game {
     )
     $('health').style.color = this.health <= 32 ? '#ff4a38' : 'white'
     $('health').lastElementChild.firstElementChild.style.width = (100 * this.health) / this.maxHealth + '%'
-    $('ammo').style.color = inv.rounds <= 0.25 * guns[this.gun].mag ? '#ff5233' : 'white'
+    $('ammo').style.color = inv.rounds <= 0.25 * this.weapon.mag ? '#ff5233' : 'white'
     $('damage').style.opacity = clamp(
       this.damage + (this.health <= 30 ? 0.32 + 0.09 * sin(this.time * 5) : 0)
     )
     $('cross').style.opacity =
-      this.reload || this.melee || this.swapping || this.inspect || this.ads > 0.59 ? 0 : 1 - this.ads
+      this.forgeTime || this.reload || this.melee || this.swapping || this.inspect || this.ads > 0.59
+        ? 0
+        : 1 - this.ads
     const focalLength = innerHeight / (2 * Math.tan((this.camera.fov * PI) / 360))
-    const gap = max(4, focalLength * this.spread(guns[this.gun]))
+    const gap = max(4, focalLength * this.spread(this.weapon))
     $('cross').style.setProperty('--gap', gap + 'px')
     $('reloadRing').hidden = !this.reload
     if (this.reload) $('reloadRing').style.setProperty('--progress', this.reload + 'turn')
@@ -1311,6 +1330,8 @@ export class Game {
     this.arms.setFinish(this.opts.finish)
     this.arms.update(dt, {
       weapon: this.gun,
+      forged: this.inventory[this.gun].forged,
+      capacity: this.weapon.mag,
       scoped: this.scoped,
       inspect: this.inspect,
       harbor: this.arena === 'harbor',
@@ -1322,7 +1343,9 @@ export class Game {
       kick: this.kick,
       reload: this.reload,
       melee: this.melee,
-      swap: max(sin(PI * this.swapping), 0.5 * sin(PI * min(1, this.throwTime / 0.31))),
+      swap: this.forgeTime
+        ? min(1, (forgeDuration - this.forgeTime) / 0.18)
+        : max(sin(PI * this.swapping), 0.5 * sin(PI * min(1, this.throwTime / 0.31))),
       ammo: this.inventory[this.gun].rounds,
       time: this.time,
       dx: i.dx,
@@ -1339,7 +1362,12 @@ export class Game {
         .setLength(0.9)
         .add(this.camera.position)
       if (this.tracer) {
-        this.impacts.trace(this.burst.position, this.tracer, this.gun === 'plasma')
+        this.impacts.trace(
+          this.burst.position,
+          this.tracer,
+          this.gun === 'plasma',
+          this.inventory[this.gun].forged
+        )
         this.tracer = null
       }
     }

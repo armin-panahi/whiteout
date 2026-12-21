@@ -483,6 +483,19 @@ input[type="range"] {
   font-size: 1.1em;
   letter-spacing: 0.1em;
 }
+#name.forged {
+  color: #ffc1ca;
+  text-shadow: 0 0 0.4em #ff164d, 0 2px 2px #150410;
+}
+#name.forged::before {
+  content: '';
+  background: #ff5478;
+  display: inline-block;
+  width: 0.68em;
+  height: 0.95em;
+  margin-right: 0.2em;
+  clip-path: polygon(46% 0, 95% 0, 61% 39%, 100% 39%, 13% 100%, 39% 55%, 0 55%);
+}
 .equipment {
   display: flex;
   align-items: center;
