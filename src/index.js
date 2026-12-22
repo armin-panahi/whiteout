@@ -51,7 +51,8 @@ let state = 'menu',
   lastTime = 0,
   locked = false,
   zooming = false,
-  mouseFallback = false
+  mouseFallback = false,
+  activeInput = 'pointer'
 const titles = {
   pause: 'توقف بازی',
   help: 'راهنمای بازی',
@@ -231,12 +232,13 @@ function pause() {
   audio.pause(true)
   dialog('pause')
 }
-function resume() {
+function resume(source = activeInput) {
   if (state !== 'paused') return
+  activeInput = source
   state = 'playing'
   audio.start()
   dialog('')
-  if (!gamepad.connected) capture()
+  if (source !== 'gamepad') capture()
   lastTime = performance.now()
 }
 function reward(keys) {
@@ -263,7 +265,7 @@ function reward(keys) {
     button.onclick = () => {
       if (state !== 'reward') return
       state = 'paused'
-      resume()
+      resume(activeInput)
       game.pick(key)
     }
     $('options').append(button)
@@ -297,15 +299,16 @@ function quit() {
   $('front').hidden = false
   $('hud').hidden = true
 }
-async function start(fresh = false, practice = false) {
+async function start(fresh = false, practice = false, source = activeInput) {
   if (state === 'loading') return
+  activeInput = source
   const saved = fresh || practice ? null : readCheckpoint(opts.arena)
   $('loading').textContent = 'در حال آماده‌سازی ' + (practice ? 'میدان تمرین' : arenas[opts.arena]) + '…'
   state = 'loading'
   dialog('')
   $('hud').hidden = true
   $('loading').hidden = false
-  if (!gamepad.connected) capture()
+  if (source !== 'gamepad') capture()
   try {
     audio.start()
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
@@ -321,7 +324,7 @@ async function start(fresh = false, practice = false) {
     $('hud').hidden = false
     state = 'playing'
     lastTime = performance.now()
-    if (document.hidden || !document.hasFocus() || (!coarse && !locked && !mouseFallback && !gamepad.connected)) pause()
+    if (document.hidden || !document.hasFocus() || (!coarse && !locked && !mouseFallback && source !== 'gamepad')) pause()
   } catch (error) {
     console.error(error)
     quit()
@@ -330,10 +333,13 @@ async function start(fresh = false, practice = false) {
     $('loading').hidden = true
   }
 }
-$('start').onclick = () => start()
-$('restart').onclick = () => start(true)
-$('resume').onclick = resume
+$('start').onclick = () => start(false, false, 'pointer')
+$('restart').onclick = () => start(true, false, 'pointer')
+$('resume').onclick = () => resume('pointer')
 $('paws').onclick = pause
+window.addEventListener('pointerdown', () => {
+  activeInput = 'pointer'
+}, true)
 window.addEventListener('blur', pause)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause()
@@ -341,6 +347,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('contextmenu', e => e.preventDefault())
 window.addEventListener('keydown', e => {
   if (e.ctrlKey || e.altKey || e.metaKey) return
+  activeInput = 'pointer'
   if (state === 'reward' && /^Digit[123]$/.test(e.code) && !e.repeat) {
     $('options').children[Number(e.code[5]) - 1]?.click()
     return
@@ -368,12 +375,14 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => input.keys.delete(e.code))
 window.addEventListener('mousemove', e => {
   if (state === 'playing' && (locked || mouseFallback) && !coarse) {
+    activeInput = 'pointer'
     input.dx += e.movementX
     input.dy += e.movementY
   }
 })
 view.addEventListener('mousedown', e => {
   if (state !== 'playing' || coarse) return
+  activeInput = 'pointer'
   if (!locked) capture()
   if (e.button === 0) input.fire = input.tap = true
   if (e.button === 2) input.aim = true
@@ -383,7 +392,10 @@ window.addEventListener('mouseup', e => {
   if (e.button === 2) input.aim = false
 })
 view.addEventListener('wheel', e => {
-  if (state === 'playing') game.action('KeyQ')
+  if (state === 'playing') {
+    activeInput = 'pointer'
+    game.action('KeyQ')
+  }
 })
 // Independent touch pointers let the player turn, walk and shoot at once.
 function pointerZone(element, begin, move, end) {
@@ -493,21 +505,28 @@ function frame(now) {
   lastTime = now
   gamepad.update(input, dt, {
     enabled: state === 'playing',
+    onInput: () => {
+      activeInput = 'gamepad'
+    },
     onAction: (action, button) => {
+      activeInput = 'gamepad'
       if (state === 'playing' && game && !game.escaped) game.action(action)
       else if (state === 'reward' && button === 0) $('options').children[0]?.click()
     },
     onStart: () => {
+      activeInput = 'gamepad'
       if (state === 'playing') pause()
-      else if (state === 'paused') resume()
-      else if (state === 'menu' && !panel) start()
+      else if (state === 'paused') resume('gamepad')
+      else if (state === 'menu' && !panel) start(false, false, 'gamepad')
     },
     onRewardChoice: choice => {
+      activeInput = 'gamepad'
       if (state === 'reward') $('options').children[choice]?.click()
     },
   })
   if (state === 'playing') game.tick(dt)
   else if (state === 'menu' && !reducedMotion && !panel) atmosphere(dt)
+  document.documentElement.dataset.gameState = state
   requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
