@@ -295,7 +295,7 @@ try {
   await gamepadPage.evaluate(() => {
     window.__whiteoutPad.buttons[9] = { pressed: true, touched: true, value: 1 }
   })
-  await gamepadPage.waitForSelector('#hud:visible')
+  await gamepadPage.waitForFunction(() => document.getElementById('pause').hidden)
   assert.deepEqual(gamepadFailures, [])
   await gamepadPage.close()
   console.log('Gamepad menu start, trigger fire, pause and resume passed.')
