@@ -48,6 +48,8 @@ assert.equal(actions.length, 1)
 assert.equal(starts, 1)
 
 // Releasing and pressing again creates a new edge.
+pad = makePad()
+controller.update(input, 1 / 60, handlers)
 pad = makePad({ buttons: { 0: button(true, 1) } })
 controller.update(input, 1 / 60, handlers)
 assert.equal(actions.length, 2)
