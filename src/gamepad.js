@@ -8,7 +8,6 @@ const ACTION_BUTTONS = [
   [3, 'KeyQ'],
   [4, 'KeyG'],
   [5, 'KeyE'],
-  [8, 'KeyF'],
 ]
 
 const REWARD_BUTTONS = [
@@ -21,7 +20,7 @@ const pressed = button => Boolean(button && (button.pressed || Number(button.val
 
 export function applyDeadzone(value, deadzone = DEFAULT_DEADZONE) {
   if (!Number.isFinite(value)) return 0
-  const limit = Math.max(0, Math.min(0.99, deadzone))
+  const limit = Number.isFinite(deadzone) ? Math.max(0, Math.min(0.99, deadzone)) : DEFAULT_DEADZONE
   const axis = Math.max(-1, Math.min(1, value))
   const magnitude = Math.abs(axis)
   if (magnitude <= limit) return 0
@@ -40,6 +39,7 @@ export class GamepadController {
     this.index = null
     this.previousButtons = []
     this.connected = false
+    this.supported = false
   }
 
   clear(input) {
@@ -54,6 +54,7 @@ export class GamepadController {
     dt,
     {
       enabled = true,
+      onInput = () => {},
       onAction = () => {},
       onStart = () => {},
       onRewardChoice = () => {},
@@ -72,6 +73,7 @@ export class GamepadController {
 
     if (!pad) {
       this.connected = false
+      this.supported = false
       this.index = null
       this.previousButtons = []
       this.clear(input)
@@ -83,8 +85,21 @@ export class GamepadController {
       this.previousButtons = []
     }
     this.connected = true
+    this.supported = pad.mapping === 'standard'
+
+    // Raw, vendor-specific layouts cannot safely use standard button/axis indices.
+    if (!this.supported) {
+      this.previousButtons = []
+      this.clear(input)
+      return true
+    }
 
     const axes = pad.axes || []
+    const buttons = Array.from(pad.buttons || [], pressed)
+    const hasAxisInput = axes.slice(0, 4).some(value => Math.abs(applyDeadzone(value, this.deadzone)) > 0)
+    const hasButtonInput = buttons.some(Boolean)
+    if (hasAxisInput || hasButtonInput) onInput()
+
     if (enabled) {
       input.gamepadSide = applyDeadzone(axes[0] || 0, this.deadzone)
       input.gamepadForward = -applyDeadzone(axes[1] || 0, this.deadzone)
@@ -96,12 +111,16 @@ export class GamepadController {
       this.clear(input)
     }
 
-    const buttons = Array.from(pad.buttons || [], pressed)
     const justPressed = index => Boolean(buttons[index] && !this.previousButtons[index])
 
     for (const [index, action] of ACTION_BUTTONS) {
       if (justPressed(index)) onAction(action, index)
     }
+
+    // Button 8 is the standard View/Create control. Chromium may additionally
+    // expose a DualShock/DualSense touchpad click at the non-standard index 17.
+    if (justPressed(8) || justPressed(17)) onAction('KeyF', justPressed(8) ? 8 : 17)
+
     if (justPressed(9)) onStart()
     for (const [button, choice] of REWARD_BUTTONS) {
       if (justPressed(button)) onRewardChoice(choice)
