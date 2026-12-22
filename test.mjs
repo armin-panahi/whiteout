@@ -254,6 +254,7 @@ try {
     if (/^https?:/.test(request.url())) gamepadFailures.push(request.url())
   })
   await gamepadPage.addInitScript(() => {
+    Object.defineProperty(document, 'hasFocus', { configurable: true, value: () => true })
     const button = () => ({ pressed: false, touched: false, value: 0 })
     window.__whiteoutPad = {
       connected: true,
@@ -275,7 +276,12 @@ try {
   await gamepadPage.evaluate(() => {
     window.__whiteoutPad.buttons[9] = { pressed: true, touched: true, value: 1 }
   })
-  await gamepadPage.waitForSelector('#hud:visible')
+  await gamepadPage.waitForFunction(
+    () => document.documentElement.dataset.gameState === 'playing',
+    null,
+    { timeout: 10000 }
+  )
+  assert.equal(await gamepadPage.locator('#hud').evaluate(element => element.hidden), false)
   await gamepadPage.evaluate(() => {
     window.__whiteoutPad.buttons[9] = { pressed: false, touched: false, value: 0 }
     window.__whiteoutPad.buttons[7] = { pressed: true, touched: true, value: 1 }
@@ -287,15 +293,25 @@ try {
   await gamepadPage.evaluate(() => {
     window.__whiteoutPad.buttons[9] = { pressed: true, touched: true, value: 1 }
   })
-  await gamepadPage.waitForSelector('#pause:visible')
+  await gamepadPage.waitForFunction(
+    () => document.documentElement.dataset.gameState === 'paused',
+    null,
+    { timeout: 10000 }
+  )
   await gamepadPage.evaluate(() => {
     window.__whiteoutPad.buttons[9] = { pressed: false, touched: false, value: 0 }
   })
-  await gamepadPage.waitForTimeout(80)
+  await gamepadPage.evaluate(
+    () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  )
   await gamepadPage.evaluate(() => {
     window.__whiteoutPad.buttons[9] = { pressed: true, touched: true, value: 1 }
   })
-  await gamepadPage.waitForFunction(() => document.getElementById('pause').hidden)
+  await gamepadPage.waitForFunction(
+    () => document.documentElement.dataset.gameState === 'playing',
+    null,
+    { timeout: 10000 }
+  )
   assert.deepEqual(gamepadFailures, [])
   await gamepadPage.close()
   console.log('Gamepad menu start, trigger fire, pause and resume passed.')
