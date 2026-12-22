@@ -4,6 +4,7 @@ import './navigation.test.mjs'
 import './gunplay.test.mjs'
 import './mystery.test.mjs'
 import './forge.test.mjs'
+import './gamepad.test.mjs'
 import harborSave from './progression.test.mjs'
 
 const browser = await chromium.launch({
@@ -239,6 +240,81 @@ try {
   console.log('Harbor selection, checkpoint recovery, abilities, Warden, beacon and reset passed.')
   assert.deepEqual(failures, [])
   console.log('Offline play, starter pistol, knife, reload, swap, pause, defeat and restart passed.')
+
+  const gamepadPage = await browser.newPage({
+    offline: true,
+    viewport: { width: 960, height: 540 },
+  })
+  const gamepadFailures = []
+  gamepadPage.on('pageerror', error => gamepadFailures.push(error.message))
+  gamepadPage.on('console', message => {
+    if (message.type() === 'error') gamepadFailures.push(message.text().slice(0, 200))
+  })
+  gamepadPage.on('request', request => {
+    if (/^https?:/.test(request.url())) gamepadFailures.push(request.url())
+  })
+  await gamepadPage.addInitScript(() => {
+    Object.defineProperty(document, 'hasFocus', { configurable: true, value: () => true })
+    const button = () => ({ pressed: false, touched: false, value: 0 })
+    window.__whiteoutPad = {
+      connected: true,
+      index: 0,
+      id: 'WHITEOUT test controller',
+      mapping: 'standard',
+      axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 16 }, button),
+      timestamp: 0,
+    }
+    Object.defineProperty(navigator, 'getGamepads', {
+      configurable: true,
+      value: () => [window.__whiteoutPad],
+    })
+  })
+  await gamepadPage.goto(new URL('./index.html', import.meta.url).href)
+  await gamepadPage.bringToFront()
+  await gamepadPage.mouse.click(10, 10)
+  await gamepadPage.evaluate(() => {
+    window.__whiteoutPad.buttons[9] = { pressed: true, touched: true, value: 1 }
+  })
+  await gamepadPage.waitForFunction(
+    () => document.documentElement.dataset.gameState === 'playing',
+    null,
+    { timeout: 10000 }
+  )
+  assert.equal(await gamepadPage.locator('#hud').evaluate(element => element.hidden), false)
+  await gamepadPage.evaluate(() => {
+    window.__whiteoutPad.buttons[9] = { pressed: false, touched: false, value: 0 }
+    window.__whiteoutPad.buttons[7] = { pressed: true, touched: true, value: 1 }
+  })
+  await gamepadPage.waitForFunction(() => Number(document.getElementById('ammo').textContent) < 15)
+  await gamepadPage.evaluate(() => {
+    window.__whiteoutPad.buttons[7] = { pressed: false, touched: false, value: 0 }
+  })
+  await gamepadPage.evaluate(() => {
+    window.__whiteoutPad.buttons[9] = { pressed: true, touched: true, value: 1 }
+  })
+  await gamepadPage.waitForFunction(
+    () => document.documentElement.dataset.gameState === 'paused',
+    null,
+    { timeout: 10000 }
+  )
+  await gamepadPage.evaluate(() => {
+    window.__whiteoutPad.buttons[9] = { pressed: false, touched: false, value: 0 }
+  })
+  await gamepadPage.evaluate(
+    () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  )
+  await gamepadPage.evaluate(() => {
+    window.__whiteoutPad.buttons[9] = { pressed: true, touched: true, value: 1 }
+  })
+  await gamepadPage.waitForFunction(
+    () => document.documentElement.dataset.gameState === 'playing',
+    null,
+    { timeout: 10000 }
+  )
+  assert.deepEqual(gamepadFailures, [])
+  await gamepadPage.close()
+  console.log('Gamepad menu start, trigger fire, pause and resume passed.')
 } finally {
   await browser.close()
 }
