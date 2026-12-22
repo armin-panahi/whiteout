@@ -668,7 +668,9 @@ export class Game {
         this.melee ||
         this.throwTime ||
         this.input.aim ||
-        this.input.fire
+        this.input.gamepadAim ||
+        this.input.fire ||
+        this.input.gamepadFire
       )) {
         this.inspect = 0.001
         this.audio.play('inspect')
@@ -722,14 +724,14 @@ export class Game {
     const speed = this.opts.sensitivity * 0.000022 * (1 - this.ads * zoom)
     this.yaw -= speed * i.dx
     this.pitch = clamp(this.pitch - speed * i.dy, -1.43, 1.43)
-    let side = +k.has('KeyD') - k.has('KeyA') + i.side,
-      forward = +k.has('KeyW') - k.has('KeyS') + i.forward
+    let side = +k.has('KeyD') - k.has('KeyA') + i.side + (i.gamepadSide || 0),
+      forward = +k.has('KeyW') - k.has('KeyS') + i.forward + (i.gamepadForward || 0)
     const len = hypot(side, forward),
       run =
         forward > 0.1 &&
-        (k.has('ShiftLeft') || k.has('ShiftRight') || i.forward > 0.84) &&
-        !(i.fire || i.aim || this.reload || this.melee)
-    const aim = i.aim && !(this.forgeTime || this.reload || this.swapping || this.melee || this.throwTime)
+        (k.has('ShiftLeft') || k.has('ShiftRight') || i.forward > 0.84 || i.gamepadForward > 0.84) &&
+        !(i.fire || i.gamepadFire || i.aim || i.gamepadAim || this.reload || this.melee)
+    const aim = (i.aim || i.gamepadAim) && !(this.forgeTime || this.reload || this.swapping || this.melee || this.throwTime)
     this.ads = mix(this.ads, aim ? 1 : 0, aim ? (this.scoped ? 13 : 18) : 20, dt)
     this.sprint = mix(this.sprint, run ? 1 : 0, 10, dt)
     this.walk = mix(this.walk, min(1, len), 11, dt)
@@ -1107,7 +1109,8 @@ export class Game {
       }
       return
     }
-    if (!this.shot && (this.input.fire || this.input.tap)) {
+    const firing = this.input.fire || this.input.gamepadFire
+    if (!this.shot && (firing || this.input.tap)) {
       this.input.tap = false
       if (!inv.rounds) {
         this.audio.play('dry')
@@ -1116,7 +1119,7 @@ export class Game {
       } else {
         inv.rounds--
         this.shoot(spec)
-        this.shot = nextShotDelay(spec.delay, previous, dt, this.input.fire)
+        this.shot = nextShotDelay(spec.delay, previous, dt, firing)
       }
     } else if (!inv.rounds && inv.stock && !this.shot) this.load()
   }
