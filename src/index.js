@@ -1,9 +1,11 @@
 import { Game } from './game.js'
 import { Sound } from './sound.js'
 import { arenas, checkpoint, readCheckpoint, perks, fa } from './progression.js'
+import { GamepadController } from './gamepad.js'
 
 const $ = id => document.getElementById(id)
 const audio = new Sound()
+const gamepad = new GamepadController()
 const coarse = matchMedia('(pointer:coarse)').matches
 const input = {
   keys: new Set(),
@@ -14,6 +16,10 @@ const input = {
   aim: false,
   fire: false,
   tap: false,
+  gamepadSide: 0,
+  gamepadForward: 0,
+  gamepadAim: false,
+  gamepadFire: false,
   touch: coarse,
 }
 const opts = {
@@ -174,6 +180,7 @@ function release() {
   input.keys.clear()
   input.fire = input.aim = input.tap = zooming = false
   input.dx = input.dy = input.forward = input.side = 0
+  gamepad.clear(input)
   $('stick').firstElementChild.style.transform = ''
   $('zoom').style.background = ''
   if (document.pointerLockElement) document.exitPointerLock()
@@ -229,7 +236,7 @@ function resume() {
   state = 'playing'
   audio.start()
   dialog('')
-  capture()
+  if (!gamepad.connected) capture()
   lastTime = performance.now()
 }
 function reward(keys) {
@@ -298,7 +305,7 @@ async function start(fresh = false, practice = false) {
   dialog('')
   $('hud').hidden = true
   $('loading').hidden = false
-  capture()
+  if (!gamepad.connected) capture()
   try {
     audio.start()
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
@@ -314,7 +321,7 @@ async function start(fresh = false, practice = false) {
     $('hud').hidden = false
     state = 'playing'
     lastTime = performance.now()
-    if (document.hidden || !document.hasFocus() || (!coarse && !locked && !mouseFallback)) pause()
+    if (document.hidden || !document.hasFocus() || (!coarse && !locked && !mouseFallback && !gamepad.connected)) pause()
   } catch (error) {
     console.error(error)
     quit()
@@ -484,6 +491,21 @@ function atmosphere(dt) {
 function frame(now) {
   const dt = Math.max(0, Math.min(0.083, (now - lastTime) / 1000))
   lastTime = now
+  gamepad.update(input, dt, {
+    enabled: state === 'playing',
+    onAction: (action, button) => {
+      if (state === 'playing' && game && !game.escaped) game.action(action)
+      else if (state === 'reward' && button === 0) $('options').children[0]?.click()
+    },
+    onStart: () => {
+      if (state === 'playing') pause()
+      else if (state === 'paused') resume()
+      else if (state === 'menu' && !panel) start()
+    },
+    onRewardChoice: choice => {
+      if (state === 'reward') $('options').children[choice]?.click()
+    },
+  })
   if (state === 'playing') game.tick(dt)
   else if (state === 'menu' && !reducedMotion && !panel) atmosphere(dt)
   requestAnimationFrame(frame)
