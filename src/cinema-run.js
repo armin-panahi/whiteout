@@ -10,6 +10,20 @@ export const windows = [
   [-8, 18.1],
   [8, 18.1],
 ]
+// Only the player is stopped by the recess. The horde climbs through the
+// opening after the last plank falls, and shots can pass between planks.
+export const windowSills = windows.map(([x, z]) =>
+  z < 10 ? { x: Math.sign(x) * 18.3, z, w: 1.4, d: 2.7, h: 3 } : { x, z: 18.3, w: 2.7, d: 1.4, h: 3 }
+)
+
+// The attack pose reaches full extension a little over halfway into a swing.
+export function strikeWindow(s, enemy, dt) {
+  const previous = enemy.breach
+  enemy.breach = (previous + dt / 0.85) % 1
+  if (previous >= 0.56 || enemy.breach < 0.56 || !s.boards[enemy.window]) return false
+  s.boards[enemy.window]--
+  return true
+}
 export const portals = [
   [14, 14],
   [14, -13],

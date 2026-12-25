@@ -6,7 +6,18 @@ import { cinemaKit, canvas, texture } from './cinema-kit.js'
 import { auditorium } from './auditorium.js'
 import { foyer } from './foyer.js'
 import { props } from './cinema-props.js'
-import { cinemaWalls, windows, doors, fixtures, portals, reels, allGates, lobbyGates } from './cinema-run.js'
+import {
+  cinemaWalls,
+  windows,
+  windowSills,
+  doorCost,
+  doors,
+  fixtures,
+  portals,
+  reels,
+  allGates,
+  lobbyGates,
+} from './cinema-run.js'
 
 const { PI, sin, cos } = Math
 const brass = 0xba8047,
@@ -212,7 +223,7 @@ function shutters({ scene, image }) {
       c.font = 'bold 34px monospace'
       c.fillText(center ? 'M A I N S' : 'A D M I S S I O N', 512, 268)
       c.font = 'bold 96px Impact, Arial, sans-serif'
-      c.fillText(center ? 'NO POWER' : '750', 512, 379, 460)
+      c.fillText(center ? 'NO POWER' : String(doorCost), 512, 379, 460)
     })
     const front = image(x, 1.8, z + 0.254, w, h, source)
     const back = front.clone()
@@ -231,18 +242,19 @@ function shutters({ scene, image }) {
 function barricades({ scene, box }, grain) {
   const geo = new T.BoxGeometry(2.6, 0.235, 0.093)
   const wood = new T.MeshPhongMaterial({ color: 0xb57345, map: grain })
-  const planks = windows.map(([x, z]) => {
+  const planks = windowSills.map(({ x, z }) => {
     const side = z < 10
     const angle = side ? (-Math.sign(x) * PI) / 2 : PI
-    const u = side ? Math.sign(x) * 18.7 : x,
-      v = side ? z : 18.7
-    box(u, 1.47, v, 2.51, 2.95, 0.12, 0x08070b, false, angle)
+    const nx = sin(angle),
+      nz = cos(angle)
+    box(x - nx * 0.61, 1.47, z - nz * 0.61, 2.51, 2.95, 0.12, 0x08070b, false, angle)
     for (const d of [-1, 1])
-      box(u + cos(angle) * d * 1.25, 1.47, v - sin(angle) * d * 1.25, 0.18, 2.97, 0.28, brass, false, angle)
-    box(u, 2.99, v, 2.7, 0.095, 0.32, 0xff592a, true, angle)
+      box(x + nz * d * 1.25, 1.47, z - nx * d * 1.25, 0.18, 2.97, 1.4, brass, false, angle)
+    box(x, 2.99, z, 2.7, 0.14, 1.4, steel, false, angle)
+    box(x + nx * 0.71, 2.99, z + nz * 0.71, 2.7, 0.095, 0.04, 0xff592a, true, angle)
     return [0, 1, 2].map(n => {
       const mesh = new T.Mesh(geo, wood)
-      mesh.position.set(u + sin(angle) * 0.18, 1 + n * 0.57, v + cos(angle) * 0.18)
+      mesh.position.set(x + nx * 0.67, 0.74 + n * 0.53, z + nz * 0.67)
       mesh.rotation.set(0, angle, n === 1 ? -0.14 : 0.09, 'YXZ')
       scene.add(mesh)
       return mesh

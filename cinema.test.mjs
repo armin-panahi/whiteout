@@ -13,9 +13,12 @@ import {
   lobbyGates,
   newCinemaRun,
   portals,
+  strikeWindow,
   trapLive,
   useCinema,
   validCinemaRun,
+  windows,
+  windowSills,
 } from './src/cinema-run.js'
 
 const cinema = newCinemaRun()
@@ -85,6 +88,26 @@ assert.equal(use('reel', 1), 'fail')
 assert.equal(refills, 1)
 assert.equal(player.points, 2500)
 assert.ok(validCinemaRun(JSON.parse(JSON.stringify(cinema))))
+
+// The player can get into repair range but cannot enter the recess.
+const foyer = new Navigation(windowSills)
+for (const [index, [x, z]] of windows.entries()) {
+  const pos = z < 10 ? { x: x * 0.8, z } : { x, z: z * 0.8 }
+  foyer.move(pos, x - pos.x, z - pos.z, 0.34)
+  const gap = Math.hypot(pos.x - x, pos.z - z)
+  assert.ok(gap > 0.8 && gap < 2.35)
+  for (const fps of [15, 30, 60, 144]) {
+    const s = newCinemaRun()
+    const enemy = { window: index, breach: 0 }
+    let hits = 0
+    for (let frame = 0; frame < 4 * fps; frame++) {
+      if (strikeWindow(s, enemy, 1 / fps)) hits++
+      if (frame < 0.4 * fps) assert.equal(hits, 0)
+    }
+    assert.equal(hits, 3)
+    assert.equal(s.boards[index], 0)
+  }
+}
 
 // Follow real steering around both kiosks, the seats and the two weapon stations.
 const solids = [

@@ -20,9 +20,11 @@ import {
   forgeSite,
   inArc,
   newCinemaRun,
+  strikeWindow,
   trapLive,
   useCinema,
   windows,
+  windowSills,
 } from './cinema-run.js'
 import { Extraction } from './extraction.js'
 import { CombatFX, slamRange } from './combat-fx.js'
@@ -198,6 +200,7 @@ export class Game {
   syncCinema() {
     this.world.configure(this.cinema)
     Object.assign(this, collisions(this.world.boxes))
+    this.playerNav = new Navigation([...this.world.boxes, ...windowSills])
   }
   resize() {
     const w = innerWidth,
@@ -312,6 +315,7 @@ export class Game {
     }
     this.cinema = this.arena === 'cinema' ? (saved?.cinema ?? newCinemaRun()) : null
     if (this.cinema) this.syncCinema()
+    else this.playerNav = this.nav
     $('cinemaGuide').hidden = !this.cinema
     const range = this.world.range
     $('hud').classList.toggle('training', !!range)
@@ -414,7 +418,7 @@ export class Game {
       charge: 0,
       slow: 0,
       window: this.cinema ? windows.findIndex(([u, v]) => u === x && v === z) : -1,
-      breach: 0.85,
+      breach: 0,
       shock: 0,
     })
     if (boss) {
@@ -495,14 +499,10 @@ export class Game {
       e.cool -= dt
       e.groan -= dt
       if (s && e.window >= 0) {
-        if (s.boards[e.window] && d > 1.6) {
-          e.breach -= dt
-          if (e.breach <= 0) {
-            s.boards[e.window]--
-            e.breach = 0.85
-            this.audio.play('rack', 0, min(0.65, 3 / d))
-          }
-          e.update(dt, e.phase, 1 - e.breach / 0.85, e.hit)
+        if (s.boards[e.window]) {
+          e.root.rotation.y = e.pos.z < 10 ? (-Math.sign(e.pos.x) * PI) / 2 : PI
+          if (strikeWindow(s, e, dt)) this.audio.play('rack', 0, min(0.65, 3 / d))
+          e.update(dt, e.phase, e.breach, e.hit)
           continue
         }
         e.window = -1
@@ -698,6 +698,8 @@ export class Game {
   }
   offer(station) {
     const { id } = station
+    if (id === 'window' && this.enemies.some(e => e.hp > 0 && dist(e.pos, station) < 1.4))
+      return ['اول پنجره را پاک‌سازی کن']
     if (this.cinema && Object.hasOwn(cinemaActions, id)) return cinemaOffer(this.cinema, station, this.perks)
     if (wallGun(id) && this.box.weapon) return ['اول جعبهٔ شانسی را بررسی کن']
     if (
@@ -861,7 +863,7 @@ export class Game {
     this.sprint = mix(this.sprint, run ? 1 : 0, 10, dt)
     this.walk = mix(this.walk, min(1, len), 11, dt)
     const step = (dt * (run ? 6.55 : aim ? 2.31 : 4.15) * (this.perks.has('stride') ? 1.18 : 1)) / max(1, len)
-    this.nav.move(
+    this.playerNav.move(
       this.p,
       (side * cos(this.yaw) - forward * sin(this.yaw)) * step,
       (-forward * cos(this.yaw) - side * sin(this.yaw)) * step,
@@ -881,10 +883,10 @@ export class Game {
         minGap = 0.53 * e.scale
       if (gap < minGap && gap > 0.0001) {
         const push = (minGap - gap) / gap
-        this.nav.move(this.p, (this.p.x - e.pos.x) * push, (this.p.z - e.pos.z) * push, 0.34, this.p.y)
+        this.playerNav.move(this.p, (this.p.x - e.pos.x) * push, (this.p.z - e.pos.z) * push, 0.34, this.p.y)
       }
     }
-    const floor = this.nav.ground(this.p, 0.34)
+    const floor = this.playerNav.ground(this.p, 0.34)
     this.grounded = this.p.y <= floor
     if (this.grounded) {
       this.p.y = floor
