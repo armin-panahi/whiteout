@@ -5,6 +5,7 @@ import './gunplay.test.mjs'
 import './mystery.test.mjs'
 import './forge.test.mjs'
 import './cinema.test.mjs'
+import { doorCost, newCinemaRun } from './src/cinema-run.js'
 import harborSave from './progression.test.mjs'
 
 const browser = await chromium.launch({
@@ -238,6 +239,56 @@ try {
   assert.equal(await page.evaluate(() => localStorage.getItem('whiteout-run-v1-harbor')), null)
   assert.equal(await page.evaluate(() => localStorage.getItem('whiteout-run-v1-alpine')), '{broken')
   console.log('Harbor selection, checkpoint recovery, abilities, Warden, beacon and reset passed.')
+
+  await page.keyboard.press('p')
+  await page.click('#pause .quit')
+  const seedCinema = saved =>
+    page.evaluate(saved => localStorage.setItem('whiteout-run-v1-cinema', JSON.stringify(saved)), saved)
+  const cinemaSave = { ...harborSave, wave: 2, points: 2 * doorCost, cinema: newCinemaRun() }
+  await seedCinema(cinemaSave)
+  await page.click('#mapSelect')
+  await page.click('[data-arena=cinema]')
+  await page.click('#start')
+  await page.waitForSelector('#cinemaGuide:visible')
+  await expectText('wave', '02')
+
+  // Follow the locked center wall to the west ticket gate.
+  await page.keyboard.down('w')
+  await page.locator('#hint').filter({ hasText: 'برق' }).waitFor()
+  await page.keyboard.press('e')
+  await expectText('points', cinemaSave.points.toLocaleString('en-US'))
+  await page.keyboard.down('a')
+  await page.locator('#hint').filter({ hasText: 'غربی' }).waitFor()
+  await page.keyboard.up('a')
+  await page.keyboard.up('w')
+  await page.keyboard.press('e')
+  await expectText('points', String(doorCost))
+  await page.locator('#cinemaGuide').filter({ hasText: 'ژنراتور' }).waitFor()
+  await page.keyboard.press('p')
+  await page.click('#pause .quit')
+
+  // Restored power should let us sprint straight from the lobby to the forge.
+  const powered = { ...newCinemaRun(), west: true, powered: true, films: 3 }
+  await seedCinema({ ...cinemaSave, wave: 3, points: doorCost, cinema: powered })
+  await page.click('#start')
+  await page.locator('#cinemaGuide').filter({ hasText: '۲ از ۳' }).waitFor()
+  await expectText('wave', '03')
+  await page.keyboard.down('Shift')
+  await page.keyboard.down('w')
+  await page.waitForSelector('#forge:visible')
+  await page.keyboard.up('w')
+  await page.keyboard.up('Shift')
+  await page.keyboard.press('p')
+  await page.click('#pause .quit')
+  await page.click('#mapSelect')
+  await page.click('[data-arena=harbor]')
+  await page.click('#start')
+  await page.waitForSelector('#hud:visible')
+  await expectText('wave', '01')
+  assert.equal(await page.isHidden('#cinemaGuide'), true)
+  const savedCinema = await page.evaluate(() => JSON.parse(localStorage.getItem('whiteout-run-v1-cinema')))
+  assert.deepEqual(savedCinema.cinema, powered)
+  console.log('Cinema lock, west gate purchase, powered shortcut and arena isolation passed.')
   assert.deepEqual(failures, [])
   console.log('Offline play, starter pistol, knife, reload, swap, pause, defeat and restart passed.')
 } finally {

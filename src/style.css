@@ -330,6 +330,7 @@ input[type="range"] {
   touch-action: none;
 }
 #hud {
+  --radar-size: 8.45em;
   font-size: var(--h);
   text-shadow: 0 2px 0.2em #020407;
   pointer-events: none;
@@ -369,12 +370,25 @@ input[type="range"] {
   opacity: 0;
   background: radial-gradient(ellipse, #74060800 20%, #73050550 48%, #990005db 84%, #410100);
 }
+#cinemaGuide {
+  position: absolute;
+  top: calc(3.4% + var(--radar-size) + 0.3em);
+  left: 2.55%;
+  padding: 0.22em 0.55em;
+  color: #ffda8b;
+  border-left: 2px solid currentColor;
+  background: #100e12c7;
+  line-height: 1.4;
+}
+#cinemaGuide span {
+  font-size: 0.8em;
+}
 #radar {
   position: absolute;
   top: 3.4%;
   left: 2.55%;
-  width: 8.45em;
-  height: 8.45em;
+  width: var(--radar-size);
+  height: var(--radar-size);
   filter: drop-shadow(0 2px 6px #0007);
 }
 #top,
@@ -717,9 +731,8 @@ i:nth-child(4) {
   #tools {
     right: 4%;
   }
-  #radar {
-    width: 6.25em;
-    height: 6.25em;
+  #hud {
+    --radar-size: 6.25em;
   }
   #bonus {
     left: 58%;
@@ -880,10 +893,13 @@ nav button:not(.primary) {
     background 0.18s,
     border-color 0.18s;
 }
+.mapGrid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 .mapGrid button {
   border: 2px solid #879eaa7a;
   height: auto;
-  aspect-ratio: 1.5;
+  aspect-ratio: 1.06;
 }
 .mapGrid button img {
   position: absolute;
@@ -1095,7 +1111,7 @@ nav button:not(.primary) {
     gap: 0.9em;
   }
   .mapGrid button {
-    aspect-ratio: 1.85;
+    aspect-ratio: 2.6;
   }
   #options {
     flex-direction: column;
@@ -1125,7 +1141,17 @@ nav button:not(.primary) {
   }
 }
 @media (max-height: 550px) and (orientation: landscape) {
-  .panel:has(#maps:not([hidden])),
+  .panel:has(#maps:not([hidden])) {
+    width: min(94vw, 185vh);
+    font-size: clamp(13px, 3.65vh, 18px);
+  }
+  .mapGrid button {
+    aspect-ratio: 1.48;
+  }
+  .mapGrid button span {
+    font-size: 1.1em;
+    padding-inline: 0.55em;
+  }
   .panel:has(#rewards:not([hidden])) {
     width: min(80vw, 117vh);
     font-size: clamp(13px, 3.8vh, 19px);

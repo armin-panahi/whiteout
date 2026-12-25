@@ -10,6 +10,20 @@ import { Recoil, nextShotDelay, pelletOffset } from './gunplay.js'
 import { buildWorld } from './world.js'
 import { plateHit } from './range.js'
 import { buildHarbor } from './harbor.js'
+import { buildCinema } from './cinema.js'
+import {
+  activeStation,
+  cacheSite,
+  cinemaOffer,
+  doorCost,
+  filmCount,
+  forgeSite,
+  inArc,
+  newCinemaRun,
+  trapLive,
+  useCinema,
+  windows,
+} from './cinema-run.js'
 import { Extraction } from './extraction.js'
 import { CombatFX, slamRange } from './combat-fx.js'
 import { ShotFX } from './shot-fx.js'
@@ -29,9 +43,23 @@ const set = (id, v) => {
 const shops = {
   ammo: ['تأمین مهمات', 350],
   shotgun: ['خرید شاتگان', 1050],
+  rifle: ['خرید K-30', 1250],
   health: ['افزایش جان تا ۱۵۰', 1200],
   power: ['ارتقای قدرت شلیک', 1600],
 }
+const cinemaActions = {
+  west: 'باز کن',
+  east: 'باز کن',
+  powered: '',
+  generator: 'روشن کن',
+  trap: 'فعال کن',
+  window: 'تعمیر',
+  warp: 'انتقال',
+  reel: 'بردار',
+  quick: 'خرید',
+  revive: 'خرید',
+}
+const wallGun = id => id === 'shotgun' || id === 'rifle'
 const starts = [
   [0.08, 1.66],
   [-2.25, -1.7],
@@ -54,6 +82,14 @@ const gates = [
   [-12, -15],
 ]
 const mark2 = n => String(n).padStart(2, '0')
+
+function collisions(boxes) {
+  const nav = new Navigation(boxes)
+  const hulls = boxes.map(
+    ({ x, z, w, d, h }) => new T.Box3(vec(x - w / 2, 0, z - d / 2), vec(x + w / 2, h, z + d / 2))
+  )
+  return { nav, hulls }
+}
 
 export class Game {
   constructor(audio, opts, input, end, reward) {
@@ -116,7 +152,12 @@ export class Game {
   async selectArena(arena) {
     if (!this.maps.has(arena)) {
       const scene = new T.Scene()
-      const world = await (arena === 'harbor' ? buildHarbor(scene) : buildWorld(scene, arena === 'range'))
+      const cinema = arena === 'cinema'
+      const world = await (cinema
+        ? buildCinema(scene)
+        : arena === 'harbor'
+          ? buildHarbor(scene)
+          : buildWorld(scene, arena === 'range'))
       if (!world.range) {
         const install = (station, w, h, d) => {
           const { x, z } = station
@@ -125,17 +166,26 @@ export class Game {
           world.surfaces.add(new T.BoxGeometry(w, h, d).translate(x, h / 2, z), 'metal')
           return station
         }
-        world.cache = install(createCache(scene, 2.45, 7.55), 1.85, 0.96, 0.95)
-        world.forge = install(createForge(scene, -1.6, -0.15, world.shine), 2, 2.45, 1.35)
+        world.cache = install(createCache(scene, ...(cinema ? cacheSite : [2.45, 7.55])), 1.85, 0.96, 0.95)
+        world.forge = install(
+          createForge(scene, ...(cinema ? forgeSite : [-1.6, -0.15]), world.shine),
+          2,
+          2.45,
+          1.35
+        )
       }
-      const nav = new Navigation(world.boxes)
-      const hulls = world.boxes.map(
-        ({ x, z, w, d, h }) => new T.Box3(vec(x - w / 2, 0, z - d / 2), vec(x + w / 2, h, z + d / 2))
-      )
       const extraction = new Extraction(scene, world.shine)
       const fx = new CombatFX(scene)
       const impacts = new ShotFX(scene, world.shine)
-      this.maps.set(arena, { arena, world, scene, nav, hulls, extraction, fx, impacts })
+      this.maps.set(arena, {
+        arena,
+        world,
+        scene,
+        ...(!cinema && collisions(world.boxes)),
+        extraction,
+        fx,
+        impacts,
+      })
     }
     this.clearActors()
     Object.assign(this, this.maps.get(arena))
@@ -144,6 +194,10 @@ export class Game {
     this.shadowMat.map = this.world.shade
     this.scene.add(this.burst, this.particles, this.grenade, this.flash, this.blast)
     this.resize()
+  }
+  syncCinema() {
+    this.world.configure(this.cinema)
+    Object.assign(this, collisions(this.world.boxes))
   }
   resize() {
     const w = innerWidth,
@@ -256,6 +310,9 @@ export class Game {
       this.rescue = Number.isFinite(saved.rescue) ? clamp(saved.rescue, 0, 1) : 0
       this.exitOpen = saved.wave > 5
     }
+    this.cinema = this.arena === 'cinema' ? (saved?.cinema ?? newCinemaRun()) : null
+    if (this.cinema) this.syncCinema()
+    $('cinemaGuide').hidden = !this.cinema
     const range = this.world.range
     $('hud').classList.toggle('training', !!range)
     $('drill').hidden = !range
@@ -298,7 +355,8 @@ export class Game {
     const order = 4 + this.wave * 3 - this.waiting
     const boss = this.wave % 5 === 0 && order === 0
     const fixed = this.world.starts || starts
-    if (boss && dist(this.p, { x: 0, z: -12 }) > 9) {
+    const hallOpen = !this.cinema || this.cinema.west || this.cinema.east
+    if (boss && hallOpen && dist(this.p, { x: 0, z: -12 }) > 9) {
       x = 0
       z = -12
     } else if (
@@ -355,6 +413,9 @@ export class Game {
       cool: 0,
       charge: 0,
       slow: 0,
+      window: this.cinema ? windows.findIndex(([u, v]) => u === x && v === z) : -1,
+      breach: 0.85,
+      shock: 0,
     })
     if (boss) {
       this.boss = e
@@ -412,6 +473,11 @@ export class Game {
   }
   animateHorde(dt) {
     const p = this.p
+    const s = this.cinema
+    if (s) {
+      s.trap = max(0, s.trap - dt)
+      s.warp = max(0, s.warp - dt)
+    }
     for (const e of this.enemies) {
       if (e.hp <= 0) {
         e.corpse += dt
@@ -428,6 +494,26 @@ export class Game {
       e.hit = max(0, e.hit - dt * 4.9)
       e.cool -= dt
       e.groan -= dt
+      if (s && e.window >= 0) {
+        if (s.boards[e.window] && d > 1.6) {
+          e.breach -= dt
+          if (e.breach <= 0) {
+            s.boards[e.window]--
+            e.breach = 0.85
+            this.audio.play('rack', 0, min(0.65, 3 / d))
+          }
+          e.update(dt, e.phase, 1 - e.breach / 0.85, e.hit)
+          continue
+        }
+        e.window = -1
+      }
+      if (s && trapLive(s) && inArc(e.pos) && this.time >= e.shock) {
+        e.shock = this.time + 0.6
+        this.fx.arc(vec(e.pos.x < 0 ? -3 : 3, 1.5, 3), [e])
+        this.audio.play('shockwave', 0, 0.36)
+        this.hit(e, e.kind === 'boss' ? 120 : e.hp, false, e.pos.clone().add(vec(0, 1.1, 0)))
+        if (e.hp <= 0) continue
+      }
       const dir = this.nav.steer(e.pos, p)
       if (e.groan < 0) {
         e.groan = 3 + random() * 5
@@ -541,13 +627,31 @@ export class Game {
     this.scene.add(mesh)
     this.drops.push({ mesh, life: 18 })
   }
+  get forgeLocked() {
+    return this.cinema?.powered === false
+  }
   supplies(dt) {
-    this.near = this.world.stations.find(s => dist(s, this.p) < 2.35)
+    this.near = null
+    let closest = 2.35
+    for (const station of this.world.stations) {
+      const d = dist(station, this.p)
+      if (d >= closest || !activeStation(this.cinema, station)) continue
+      // The ARC console sits against a wall shared with the auditorium.
+      if (
+        station.id === 'trap' &&
+        !this.nav.sweep(this.p, station.x - this.p.x, station.z - this.p.z, 0, 1.35)
+      )
+        continue
+      this.near = station
+      closest = d
+    }
     if (this.world.forge) {
       const progress = this.forgeTime ? 1 - this.forgeTime / forgeDuration : -1
       this.world.forge.update(dt, progress, this.p, this.gun)
-      if (this.near === this.world.forge && this.points >= forgeCost) this.introducedForge = true
+      if (this.near === this.world.forge && !this.forgeLocked && this.points >= forgeCost)
+        this.introducedForge = true
       if (
+        !this.forgeLocked &&
         !this.introducedForge &&
         this.points >= forgeCost &&
         !this.tipTimer &&
@@ -592,22 +696,24 @@ export class Game {
   restock() {
     for (const [id, entry] of Object.entries(this.inventory)) entry.stock = weaponStats(id, entry).reserve
   }
-  offer(id) {
-    if (id === 'shotgun' && this.box.weapon) return ['اول جعبهٔ شانسی را بررسی کن', 0]
+  offer(station) {
+    const { id } = station
+    if (this.cinema && Object.hasOwn(cinemaActions, id)) return cinemaOffer(this.cinema, station, this.perks)
+    if (wallGun(id) && this.box.weapon) return ['اول جعبهٔ شانسی را بررسی کن']
     if (
-      (id === 'shotgun' && this.inventory.shotgun) ||
+      (wallGun(id) && this.inventory[id]) ||
       (id === 'health' && this.maxHealth === 150) ||
       (id === 'power' && this.power === 3)
     )
-      return ['خریداری شد', 0]
+      return ['خریداری شد']
     if (
       id === 'ammo' &&
       Object.entries(this.inventory).every(([id, entry]) => entry.stock === weaponStats(id, entry).reserve)
     )
-      return ['مهمات کامل است', 0]
+      return ['مهمات کامل است']
     if (id === 'power') return [shops.power[0], shops.power[1] + this.power * 600]
-    if (id === 'shotgun' && Object.keys(this.inventory).length >= 2)
-      return ['شاتگان به‌جای ' + this.weapon.name, shops.shotgun[1]]
+    if (wallGun(id) && Object.keys(this.inventory).length >= 2)
+      return [(id === 'shotgun' ? 'شاتگان' : guns[id].name) + ' به‌جای ' + this.weapon.name, shops[id][1]]
     return shops[id]
   }
   useBox() {
@@ -625,6 +731,7 @@ export class Game {
     }
   }
   useForge() {
+    if (this.forgeLocked) return this.tip('ابتدا ژنراتور را روشن کن')
     const result = startForge(this)
     if (result === 'started') {
       this.introducedForge = true
@@ -635,19 +742,38 @@ export class Game {
       this.tip(fa(forgeCost - this.points) + ' امتیاز کم داری')
     } else if (result === 'busy') this.tip('لحظه‌ای صبر کن')
   }
+  useCinemaStation() {
+    const cue = useCinema(this, this.near)
+    if (cue === 'fail') return
+    this.audio.play(cue)
+    if (cue === 'gate' || cue === 'generator') this.syncCinema()
+    this.near = null
+    const messages = {
+      gate: 'ورودی سالن باز شد',
+      generator: 'برق وصل شد · مسیر مرکزی باز است',
+      trap: 'تلهٔ برقی · ۱۰ ثانیه',
+      warp: 'انتقال انجام شد',
+      rack: 'تعمیر  ·  ۱۰+',
+      reel: 'حلقهٔ فیلم  ·  ' + fa(filmCount(this.cinema)) + ' از ۳',
+      premiere: 'سه حلقهٔ فیلم · ۱٬۵۰۰ امتیاز و مهمات کامل',
+      choose: 'توانایی فعال شد',
+    }
+    this.tip(messages[cue], cue === 'premiere' ? 3.5 : 1.65)
+  }
   buy() {
     if (!this.near) return
     if (this.near.id === 'forge') return this.useForge()
     if (this.near.id === 'box') return this.useBox()
     const { id } = this.near,
-      [, cost] = this.offer(id)
-    if (!cost) return
+      [, cost] = this.offer(this.near) ?? []
+    if (cost === undefined) return
     if (this.points < cost) {
       this.tip('امتیاز کافی نداری')
       this.audio.play('fail')
       return
     }
-    if (id === 'shotgun' && !takeWeapon(this, id)) return this.tip('لحظه‌ای صبر کن')
+    if (this.cinema && Object.hasOwn(cinemaActions, id)) return this.useCinemaStation()
+    if (wallGun(id) && !takeWeapon(this, id)) return this.tip('لحظه‌ای صبر کن')
     this.points -= cost
     if (id === 'ammo') this.restock()
     if (id === 'health') this.maxHealth = this.health = 150
@@ -1121,6 +1247,38 @@ export class Game {
       }
     } else if (!inv.rounds && inv.stock && !this.shot) this.load()
   }
+  cinemaTargets(c) {
+    const s = this.cinema
+    const lobby = !s.west && !s.east
+    const objective = lobby
+      ? 'ورودی سالن · ' + fa(doorCost)
+      : !s.powered
+        ? 'ژنراتور را روشن کن'
+        : s.films === 7
+          ? 'نمایش ویژه · ۳ از ۳'
+          : 'حلقهٔ فیلم · ' + fa(filmCount(s)) + ' از ۳'
+    set('cinemaTask', objective)
+    if (s.powered && s.films === 7) return
+    for (const station of this.world.stations) {
+      const { id, x, z } = station
+      const target = lobby ? id === 'west' || id === 'east' : !s.powered ? id === 'generator' : id === 'reel'
+      if (!target || !activeStation(s, station)) continue
+      const dx = x - this.p.x,
+        dz = z - this.p.z
+      const distance = max(0.01, hypot(dx, dz))
+      const k = clamp(distance * 7, 30, 133) / distance
+      c.save()
+      c.translate(dx * k, dz * k)
+      c.rotate(PI / 4 - this.yaw)
+      c.fillStyle = '#ffcb65'
+      c.strokeStyle = '#35201a'
+      c.lineWidth = 3
+      const r = 9 + sin(this.time * 4)
+      c.fillRect(-r, -r, 2 * r, 2 * r)
+      c.strokeRect(-r, -r, 2 * r, 2 * r)
+      c.restore()
+    }
+  }
   drawMap() {
     const c = this.radar
     c.clearRect(0, 0, 320, 320)
@@ -1150,11 +1308,12 @@ export class Game {
       c.strokeRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d)
     }
     for (const s of this.world.stations) {
-      if (s.id === 'box' || s.id === 'forge') continue
+      if (s.id === 'box' || s.id === 'forge' || !activeStation(this.cinema, s)) continue
       c.fillStyle = s.color
       c.fillRect(s.x - 0.78, s.z - 0.78, 1.56, 1.56)
     }
     c.restore()
+    if (this.cinema) this.cinemaTargets(c)
     for (const station of [this.world.cache, this.world.forge]) {
       if (!station) continue
       const dx = station.x - this.p.x,
@@ -1245,7 +1404,10 @@ export class Game {
     const key = this.input.touch ? '' : '[ E ]  '
     let detail = key + 'ارتقا  ·  ' + fa(forgeCost) + ' امتیاز'
     let progress = min(1, this.points / forgeCost)
-    if (this.forgeTime) {
+    if (this.forgeLocked) {
+      progress = 0
+      detail = 'ابتدا ژنراتور را روشن کن'
+    } else if (this.forgeTime) {
       progress = 1 - this.forgeTime / forgeDuration
       detail = 'در حال ارتقا  ·  ' + fa(Math.floor(progress * 100)) + '٪'
     } else if (done) {
@@ -1259,7 +1421,7 @@ export class Game {
     const { phase, remaining, preview } = this.box
     const near = this.near?.id === 'box'
     const panel = $('mystery')
-    panel.hidden = !$('forge').hidden || (!near && phase === 'idle')
+    panel.hidden = !$('forge').hidden || (!near && (phase === 'idle' || !!this.near))
     if (panel.hidden) return
     if (panel.dataset.phase !== phase) panel.dataset.phase = phase
     const key = this.input.touch ? '' : '[ E ]  '
@@ -1364,19 +1526,29 @@ export class Game {
     this.boxHud()
     const atForge = this.near?.id === 'forge'
     const atBox = this.near?.id === 'box'
+    let locked = false
     if (this.near && !atBox && !atForge && !this.forgeTime) {
-      const [label, cost] = this.offer(this.near.id)
+      const [label, cost] = this.offer(this.near)
+      locked = cost === undefined
       hint =
-        label +
-        (cost
-          ? '  ·  ' + cost.toLocaleString('fa-IR') + ' امتیاز  ' + (this.input.touch ? '' : '  [ E ]')
-          : '')
+        label + (cost ? '  ·  ' + fa(cost) + ' امتیاز' : '') + (this.input.touch || locked ? '' : '  [ E ]')
       $('hint').style.borderColor = this.near.color
     }
     set('hint', hint)
-    set('use', atForge ? 'ارتقا' : atBox && this.box.phase === 'ready' ? 'بردار' : 'خرید')
+    set(
+      'use',
+      atForge
+        ? 'ارتقا'
+        : atBox && this.box.phase === 'ready'
+          ? 'بردار'
+          : (cinemaActions[this.near?.id] ?? 'خرید')
+    )
     $('use').hidden =
-      !this.near || !!this.forgeTime || (atForge && !!inv.forged) || (atBox && this.box.phase === 'rolling')
+      locked ||
+      !this.near ||
+      !!this.forgeTime ||
+      (atForge && (this.forgeLocked || !!inv.forged)) ||
+      (atBox && this.box.phase === 'rolling')
     $('touch').classList.toggle('charging', !!this.forgeTime)
     if (this.tipTimer <= 0)
       set(

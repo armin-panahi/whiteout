@@ -92,18 +92,25 @@ export function inArc(pos) {
   return Math.abs(pos.x) < 3 && Math.abs(pos.z - 3) <= 0.85
 }
 
+export function activeStation(s, { id, index }) {
+  if (!s) return true
+  if (id === 'window') return s.boards[index] < 3
+  if (id === 'reel') return !(s.films & (1 << index))
+  if (id === 'west' || id === 'east' || id === 'powered') return !s[id]
+  return true
+}
+
 export function cinemaOffer(s, station, perks) {
+  if (!activeStation(s, station)) return null
   const { id, index } = station
-  if (id === 'east' || id === 'west')
-    return s[id] ? null : ['باز کردن ورودی ' + (id === 'west' ? 'غربی' : 'شرقی'), doorCost]
-  if (id === 'powered') return s.powered ? null : ['در مرکزی · برق سالن قطع است']
+  if (id === 'east' || id === 'west') return ['باز کردن ورودی ' + (id === 'west' ? 'غربی' : 'شرقی'), doorCost]
+  if (id === 'powered') return ['در مرکزی · برق سالن قطع است']
   if (id === 'generator') {
     if (!s.west && !s.east) return ['اول ورودی سالن را باز کن']
     return s.powered ? ['برق وصل است'] : ['روشن کردن ژنراتور', 0]
   }
-  if (id === 'window') return s.boards[index] < 3 ? ['تعمیر پنجره · ۱۰+ امتیاز', 0] : null
-  if (id === 'reel') return s.films & (1 << index) ? null : ['برداشتن حلقهٔ فیلم', 0]
-  if (id === 'rifle') return ['خرید K-30', 1250]
+  if (id === 'window') return ['تعمیر پنجره · ۱۰+ امتیاز', 0]
+  if (id === 'reel') return ['برداشتن حلقهٔ فیلم', 0]
   if (!s.powered) return ['ابتدا ژنراتور را روشن کن']
   const wait = t => ['در حال شارژ · ' + Math.ceil(t).toLocaleString('fa-IR') + ' ثانیه']
   if (id === 'trap') {
@@ -124,7 +131,6 @@ export function useCinema(player, station) {
   const { id, index } = station
   const price = cinemaOffer(s, station, player.perks)?.[1]
   if (price === undefined || player.points < price) return 'fail'
-  if (id === 'rifle') return 'fail' // traded through the normal weapon slots
   player.points -= price
   if (id === 'west' || id === 'east') {
     s[id] = true

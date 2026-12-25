@@ -5,7 +5,7 @@ import { validOffer } from './mystery.js'
 
 // Between-wave rewards persist for a single run. On disk we only store data,
 // never renderer objects, input state or the live enemy simulation.
-export const arenas = { alpine: 'پایگاه برفی', harbor: 'بندر طوفانی' }
+export const arenas = { alpine: 'پایگاه برفی', harbor: 'بندر طوفانی', cinema: 'سینما شفق' }
 export const perks = {
   surge: ['صاعقه', 'هر چهارمین اصابت، به دو زامبی نزدیک هم آسیب می‌زند.', 'volt', '#79ddff'],
   drain: ['خون تازه', 'هر کشتار ۶ واحد از جانت را برمی‌گرداند.', 'drop', '#ff745f'],

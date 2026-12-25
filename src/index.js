@@ -71,7 +71,9 @@ function refreshMenu() {
         ? 'رکورد موج ' + fa(opts.records[arena])
         : arena === 'harbor'
           ? 'شب  /  باران'
-          : 'روز  /  برف'
+          : arena === 'cinema'
+            ? 'شب  /  آخرین سانس'
+            : 'روز  /  برف'
   }
 }
 refreshMenu()
