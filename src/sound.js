@@ -368,8 +368,7 @@ function* buildBank(ctx, bank) {
   }
   add('plate', 0.76, 0.48, s => {
     s.metal(0.038, 1850, 0.45)
-    for (const hz of [682, 1180, 1825, 3350])
-      s.tone(0.04, 0.64, hz, hz * 0.996, 0.24)
+    for (const hz of [682, 1180, 1825, 3350]) s.tone(0.04, 0.64, hz, hz * 0.996, 0.24)
   })
   add('inspect', 0.55, 0.51, s => {
     // Glove rub, fabric movement and the slight rattle of the sling mount.
@@ -448,8 +447,7 @@ function* buildBank(ctx, bank) {
     s.metal(0, 650, 0.93)
     s.tone(0.011, 0.31, 245, 57, 0.89)
     s.noise(0.038, 0.6, 170, 3100, 0.84, 0.081, 3.6)
-    for (const [i, t] of [0.085, 0.18, 0.26, 0.325, 0.38, 0.43].entries())
-      s.metal(t, 780 + i * 81, 0.35)
+    for (const [i, t] of [0.085, 0.18, 0.26, 0.325, 0.38, 0.43].entries()) s.metal(t, 780 + i * 81, 0.35)
     s.metal(0.52, 470, 0.82)
     s.noise(0.52, 1.88, 120, 1800, 0.61, 0.29, 2.4)
     let phase = 0
@@ -544,9 +542,150 @@ function* buildBank(ctx, bank) {
     s.tone(0.092, 0.57, 742, 740, 0.41)
   })
   yield
+  yield* cinemaCues(add)
+  bank.auditorium = yield* auditorium(ctx)
   bank.rotor = rotorLoop(ctx)
   yield
   return yield* wind(ctx)
+}
+
+// The little two-note reel chime returns in the projectionist's final theme.
+function* cinemaCues(add) {
+  function chime(s, at, hz, level) {
+    s.tone(at, 1.33, hz * 1.006, hz, level, 0.004, 4.7)
+    s.tone(at, 0.91, hz * 2.01, hz * 2.006, level * 0.48, 0.003)
+    s.tone(at, 0.52, hz * 2.77, hz * 2.75, level * 0.37)
+    s.tone(at + 0.096, 1.1, hz * 0.995, hz * 0.992, level * 0.17, 0.03)
+  }
+  add('gate', 1.36, 0.59, s => {
+    s.metal(0, 478, 0.9)
+    s.metal(0.085, 893, 0.73)
+    s.noise(0.065, 0.92, 83, 660, 0.91, 0.16, 1.8)
+    s.noise(0.076, 0.89, 1000, 5300, 0.28, 0.27, 1.9)
+    for (let i = 0; i < 12; i++) {
+      const t = 0.125 + 0.066 * i
+      s.metal(t, 418 + 47 * rand(), 0.21 + 0.06 * rand())
+      s.tone(t, 0.089, 164, 83, 0.28)
+    }
+    s.metal(0.93, 324, 1.12)
+    s.tone(0.934, 0.4, 135, 43, 1.21)
+    s.metal(1.04, 735, 0.39)
+  })
+  add('generator', 2.63, 0.54, s => {
+    s.metal(0, 845, 1.16)
+    s.noise(0.07, 1.8, 120, 1530, 0.83, 0.34, 2.6)
+    // Starter cranks, catches, then settles to mains frequency.
+    for (let t = 0.093; t < 1.86; t += Math.max(0.051, 0.184 - t * 0.1)) {
+      s.pressure(t, 0.002, 0.71)
+      s.tone(t, 0.13, 123, 43, 0.49)
+    }
+    for (const f of [50, 100, 201, 400]) s.tone(0.56, 2.06, f * 0.43, f, 0.32, 0.59, 2.8)
+    for (const t of [1.37, 1.48, 1.76]) {
+      s.metal(t, 1150, 0.46)
+      s.noise(t, 0.16, 2100, 10200, 0.69)
+    }
+    s.tone(1.78, 0.8, 220, 440, 0.27, 0.055)
+  })
+  yield
+  add('warp', 1.68, 0.59, s => {
+    // The rising suction folds onto a deep hit, then expands in octaves.
+    s.noise(0, 0.39, 75, 3600, 0.91, 0.36, 0.3)
+    for (const ratio of [1, 1.015, 2, 3]) {
+      s.tone(0, 0.39, 184 * ratio, 53 * ratio, 0.21, 0.36, 0.38)
+      s.tone(0.393, 1.27, 497 * ratio, 98 * ratio, 0.35, 0.008, 5.3)
+    }
+    s.pressure(0.39, 0.0027, 2.2)
+    s.noise(0.39, 1.28, 480, 10800, 0.94, 0.008)
+    s.tone(0.391, 0.91, 175, 40, 1.15)
+  })
+  add('trap', 1.37, 0.55, s => {
+    s.metal(0, 458, 1.18)
+    s.tone(0.043, 1.28, 42, 99, 0.71, 0.026)
+    for (const t of [0.059, 0.19, 0.236, 0.43, 0.71, 0.816]) {
+      s.pressure(t, 0.00063, 1.29)
+      s.noise(t, 0.17, 1140, 12500, 0.88, 0.0004)
+      s.tone(t, 0.25, 2390 + rand() * 270, 103, 0.32)
+    }
+    s.noise(0.06, 1.3, 190, 1680, 0.81, 0.056, 3.3)
+  })
+  add('reel', 1.51, 0.53, s => {
+    s.metal(0, 1080, 0.97)
+    for (let i = 0; i < 7; i++) s.metal(0.045 + i / 24, 1660, 0.32 - i * 0.035)
+    chime(s, 0.08, 587.33, 0.44)
+    chime(s, 0.265, 830.61, 0.32)
+  })
+  yield
+  add('premiere', 5.65, 0.47, s => {
+    // Detuned pipes below a pair of uneven phrases. Leave the first reel
+    // click clear when the third reel and the premiere fire together.
+    const beat = 0.185
+    const notes = [
+      [0, 0],
+      [1, 6],
+      [3, 5],
+      [4, 3],
+      [6, -1],
+      [9, -4],
+      [11, -1],
+      [12, 0],
+      [14, 3],
+      [15, 6],
+      [17, 7],
+      [20, 12],
+    ]
+    for (const [step, semitones] of notes) chime(s, 0.45 + step * beat, 587.33 * 2 ** (semitones / 12), 0.43)
+    for (const [step, root] of [
+      [0, 73.42],
+      [6, 69.3],
+      [12, 58.27],
+      [17, 55],
+      [20, 73.42],
+    ]) {
+      const t = 0.32 + step * beat
+      for (const ratio of [1, 2, 2.99, 4.024]) s.tone(t, 1.63, root * ratio, root * ratio, 0.27, 0.12, 3.9)
+    }
+    s.noise(4, 1.54, 65, 810, 0.73, 0.074)
+  })
+  yield
+}
+
+// One low-rate stereo loop. Fold a second of lead-in over the seam to keep
+// the 24 fps film movement, fan and organ continuous without per-frame work.
+function* auditorium(ctx) {
+  const rate = 12000,
+    seconds = 16
+  const buffer = ctx.createBuffer(2, rate * seconds, rate)
+  for (let c = 0; c < 2; c++) {
+    const s = new Track(seconds + 1, rate)
+    s.noise(0, seconds + 1, 41, 281, 0.054, 0.01, 0)
+    s.noise(0, seconds + 1, 290, 1940, 0.015, 0.01, 0)
+    for (let i = 0; i < (seconds + 1) * 24; i++) {
+      const t = i / 24 + 0.003 * c
+      const level = (i % 4 ? 0.054 : 0.081) * (c ? 0.66 : 1) * (1 + 0.16 * rand())
+      s.noise(t, 0.012, 710, 3850, level)
+      s.tone(t + 0.009, 0.026, 416, 184, level * 0.42)
+    }
+    yield
+    for (const [t, f] of [
+      [0.7, 73.42],
+      [2.1, 110],
+      [7.9, 103.83],
+      [11.4, 98],
+    ]) {
+      const hz = f * (1 + c * 0.003)
+      s.tone(t, 5.45, hz, hz, 0.047, 0.91, 4.1)
+      s.tone(t, 5.45, 2 * hz, 2 * hz, 0.024, 1.2, 4.1)
+    }
+    const out = buffer.getChannelData(c)
+    for (let i = 0; i < out.length; i++) {
+      const t = i / rate
+      const blend = Math.min(1, t)
+      const room = s.data[i] * blend + (t < 1 ? s.data[i + out.length] * (1 - blend) : 0)
+      out[i] = room + 0.011 * Math.sin(TAU * t * 50) + 0.005 * Math.sin(TAU * t * (100 + c / seconds))
+    }
+    yield
+  }
+  return buffer
 }
 
 // Four blade passages per turn. Synchronized pressure pulses, low rotor
@@ -682,11 +821,7 @@ export class Sound {
         this.prep ||= buildBank(ctx, this.bank)
         this.prepare()
       }
-      const air = ctx.createBufferSource()
-      air.buffer = this.ambient
-      air.loop = true
-      air.connect(limiter)
-      air.start()
+      this.environment(this.arena)
       this.rotorGain = ctx.createGain()
       this.rotorGain.gain.value = this.rotorLevel
       const loop = ctx.createBufferSource()
@@ -696,6 +831,29 @@ export class Sound {
       loop.start()
     }
     this.pause(false)
+  }
+
+  environment(arena) {
+    this.arena = arena
+    const ctx = this.ctx
+    if (!ctx) return
+    const buffer = arena === 'cinema' ? this.bank.auditorium : this.ambient
+    const previous = this.background
+    if (previous?.source.buffer === buffer) return
+    const now = ctx.currentTime
+    if (previous) {
+      previous.gain.setTargetAtTime(0, now, 0.035)
+      previous.source.stop(now + 0.21)
+    }
+    const source = ctx.createBufferSource()
+    const mix = ctx.createGain()
+    source.buffer = buffer
+    source.loop = true
+    source.connect(mix).connect(this.direct)
+    mix.gain.value = 0
+    mix.gain.setTargetAtTime(1, now, 0.035)
+    source.start()
+    this.background = { source, gain: mix.gain }
   }
 
   pause(paused) {
@@ -760,7 +918,8 @@ export class Sound {
       source.buffer = Array.isArray(sample) ? sample[Math.random() < 0.5 ? 0 : 1] : sample
       const spread = ['step', 'run', 'groan', 'snarl', 'death', 'hurt'].includes(name) ? 0.135 : 0.042
       // The machine animation and the winding motor end on the same beat.
-      if (name !== 'forgeStart' && name !== 'forgeReady') source.playbackRate.value = 1 + spread * rand()
+      if (!['forgeStart', 'forgeReady', 'reel', 'premiere'].includes(name))
+        source.playbackRate.value = 1 + spread * rand()
     }
     const feedback = name === 'hit' || name === 'critical' || name === 'lowAmmo'
     mix.gain.value = gain

@@ -139,6 +139,7 @@ export class Game {
     }
     this.clearActors()
     Object.assign(this, this.maps.get(arena))
+    this.audio.environment(arena)
     this.flash.material.map = this.world.shine
     this.shadowMat.map = this.world.shade
     this.scene.add(this.burst, this.particles, this.grenade, this.flash, this.blast)
