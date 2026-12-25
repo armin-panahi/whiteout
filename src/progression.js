@@ -1,5 +1,6 @@
 import { guns, weaponStats } from './arsenal.js'
 import { forgeDuration } from './forge.js'
+import { validCinemaRun } from './cinema-run.js'
 import { validOffer } from './mystery.js'
 
 // Between-wave rewards persist for a single run. On disk we only store data,
@@ -45,6 +46,7 @@ export function snapshot(game) {
     instant: game.instant,
     arcHits: game.arcHits % 4,
     inventory: JSON.parse(JSON.stringify(inventory)),
+    ...(game.cinema && { cinema: { ...game.cinema, boards: [...game.cinema.boards] } }),
     ...(game.forgeTime && { forgeTime: game.forgeTime }),
     ...(game.box?.weapon && { box: { weapon: game.box.weapon, remaining: game.box.remaining } }),
     perks: [...game.perks],
@@ -76,6 +78,7 @@ export function readCheckpoint(arena) {
       !Array.isArray(c.perks) ||
       !c.perks.every(p => Object.hasOwn(perks, p)) ||
       !c.inventory ||
+      (arena === 'cinema' && !validCinemaRun(c.cinema)) ||
       Object.keys(c.inventory).length > 3 ||
       (c.box != null && !validOffer(c.box, c.inventory)) ||
       !Object.hasOwn(c.inventory, c.gun)
